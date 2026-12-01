@@ -118,6 +118,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let readGeneration = 0;
   let boardScroll = 0;
   let archivePending = false;
+  /** Set while any direct archive, single or Archive all, runs; only one may run at a time. */
+  let archiveInFlight = false;
   const worktreePending = new Set<string>();
   const worktreeKey = (scope: Scope, id: string) =>
     JSON.stringify([scope.directory, scope.root, scope.planning, id]);
@@ -606,7 +608,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     skipSpecs: boolean,
   ) {
     const key = worktreeKey(captured, change.id);
-    if (worktreePending.has(key)) return;
+    if (worktreePending.has(key) || archiveInFlight) return;
     const expectedSession = sessionId;
     const expectedSessionGeneration = sessionGeneration;
     const current = () =>
@@ -616,6 +618,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       sessionId === expectedSession &&
       sessionGeneration === expectedSessionGeneration;
     worktreePending.add(key);
+    archiveInFlight = true;
     render();
     try {
       let result;
@@ -684,6 +687,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       }
     } finally {
       worktreePending.delete(key);
+      archiveInFlight = false;
       if (!disposed) render();
     }
   }
@@ -1203,6 +1207,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       !!scope &&
       !loading &&
       !archivePending &&
+      !archiveInFlight &&
       changes.some((change) => change.stage === "complete" && !unavailableIds.has(change.id))
     );
   }
@@ -1218,12 +1223,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       epoch === originatingEpoch &&
       sessionId === expectedSession &&
       sessionGeneration === expectedSessionGeneration;
-    archivePending = true;
+    archivePending = archiveInFlight = true;
     render();
     try {
       await archiveAllDirectly(captured, current);
     } finally {
-      archivePending = false;
+      archivePending = archiveInFlight = false;
       if (!disposed) render();
     }
   }
@@ -1527,7 +1532,9 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         change,
         stale: staleIds.has(change.id),
         unavailable: unavailableIds.has(change.id),
-        pending: !!captured && worktreePending.has(worktreeKey(captured, change.id)),
+        pending:
+          (archiveInFlight && change.stage === "complete") ||
+          (!!captured && worktreePending.has(worktreeKey(captured, change.id))),
         activity: activity.forChange(change.id),
         openSession: (id) => void host.openSession(id).catch(() => {}),
         open: () =>
@@ -1580,7 +1587,9 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             unavailable: (selectedArchived ? archivedUnavailable : unavailableIds).has(
               selectedChange.id,
             ),
-            pending: !!captured && worktreePending.has(worktreeKey(captured, selectedChange.id)),
+            pending:
+              (archiveInFlight && selectedChange.stage === "complete" && !selectedArchived) ||
+              (!!captured && worktreePending.has(worktreeKey(captured, selectedChange.id))),
             loading,
             refreshedAt:
               refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,

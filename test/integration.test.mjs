@@ -467,19 +467,23 @@ for (const shared of [false, true])
         await panelFrame.getByRole("heading", { name: "Complete 1" }).waitFor({ timeout: 30000 });
         const completedCard = panelFrame.locator(".change-card").filter({ hasText: change });
         assert.equal(await completedCard.locator(".affected-areas").isVisible(), false);
-        // A late board read can rerender and close the menu, so reopen it a bounded number of times.
-        for (let attempt = 1; ; attempt++) {
-          await completedCard.getByRole("button", { name: "More", exact: true }).click();
-          try {
-            await panelFrame
-              .getByRole("menuitem", { name: "Verify in current chat", exact: true })
-              .click({ timeout: 5000 });
-            break;
-          } catch (error) {
-            if (attempt === 3) throw error;
-            await page.keyboard.press("Escape");
-          }
-        }
+        // Back restores focus to the card title and, in an animation frame, the board scroll. SDK
+        // menus close on focus-out or any scroll, including Playwright scrolling a menu item into
+        // view. Wait for both, then choose the first item with the keyboard.
+        await completedCard.locator(".card-main:focus").waitFor();
+        await panelFrame
+          .locator("body")
+          .evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+        await completedCard.getByRole("button", { name: "More", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await panelFrame
+          .getByRole("menuitem", { name: "Verify in current chat", exact: true })
+          .waitFor();
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
         await page.waitForFunction(() =>
           window.__compose?.text?.startsWith(
             "Use your skill tool to load and invoke the openspec-verify-change skill for ",

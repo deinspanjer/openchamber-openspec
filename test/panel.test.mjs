@@ -5568,6 +5568,46 @@ test("a session switch while Archive is pending discards its feedback and reload
   });
 });
 
+test("only one direct archive runs at a time across card archive and Archive all", async () => {
+  await withPanel(async (browser, url) => {
+    for (const first of ["archive all", "card"]) {
+      const page = await browser.newPage();
+      const panel = await readyArchive(page, url, ["third-change"]);
+      const cardArchive = panel
+        .locator(".change-card")
+        .filter({ hasText: "third-change" })
+        .getByRole("button", { name: "Archive", exact: true });
+      const archiveAll = panel.getByRole("button", { name: "Archive all", exact: true });
+      await page.evaluate(() => __holdArchive());
+      if (first === "archive all") await confirmArchive(panel);
+      else await cardArchive.click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/archive"));
+      if (first === "archive all") {
+        assert.equal(await cardArchive.isDisabled(), true);
+        await cardArchive.evaluate((node) => node.click());
+      } else {
+        assert.equal(await archiveAll.isDisabled(), true);
+        await archiveAll.evaluate((node) => node.click());
+        assert.equal(await panel.locator("dialog[open]").count(), 0);
+      }
+      await page.waitForTimeout(50);
+      assert.equal(await countRequests(page, "/archive"), 1, first);
+      if (first === "archive all") {
+        await page.evaluate(() => __releaseOneArchive());
+        await page.waitForFunction(
+          () => __requests.filter((r) => r.path === "/archive").length === 2,
+        );
+      }
+      await page.evaluate(() => __releaseArchive());
+      await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+      await page.waitForTimeout(50);
+      // Archive all goes on to its second target; the refused card click never adds one.
+      assert.equal(await countRequests(page, "/archive"), first === "archive all" ? 2 : 1, first);
+      await page.close();
+    }
+  });
+});
+
 test("archive all archives completed changes one at a time and opens a session only for failures", async () => {
   await withPanel(async (browser, url) => {
     for (const modes of [{}, { "third-change": "failed", "fourth-change": "incomplete" }]) {
