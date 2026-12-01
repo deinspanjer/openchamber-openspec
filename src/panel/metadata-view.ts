@@ -1,6 +1,7 @@
 import { mountBadge, mountButton, mountTextField } from "@openchamber/sdk/ui";
 import type { Metadata } from "../contracts.js";
 import { mountAreaBadges } from "./area-badges.js";
+import { autoFocus } from "./device.js";
 import { tooltip } from "./tooltips.js";
 import { fieldLabelRow, mountIconButton, type Notify } from "./presentation.js";
 
@@ -109,10 +110,13 @@ export function mountMetadata(root: HTMLElement, notify: Notify) {
     });
     control.addEventListener("beforeinput", () => begin(field));
     editor.addEventListener("click", (event) => {
-      const target = event.target as Element;
+      // A chip's click re-renders the chips, detaching its target, so use the dispatch-time path.
+      const path = event.composedPath();
+      const within = (selector: string) =>
+        path.some((node) => node instanceof Element && node.matches(selector));
       // Escape retains input focus, so clicking it again must also reopen editing.
-      if (!target.closest("button")) begin(field);
-      if (!target.closest("button, input, textarea")) control.focus();
+      if (!within("button")) begin(field);
+      if (!within("button, input, textarea")) control.focus();
     });
     editor.addEventListener("pointerdown", (event) => {
       // Keep the input focused until a chip or suggestion's click has applied its draft change.
@@ -158,8 +162,15 @@ export function mountMetadata(root: HTMLElement, notify: Notify) {
   resize?.observe(fields.get("goal")!.editor);
   function focus(field: MetadataField) {
     restoringFocus = true;
-    fields.get(field)!.control.focus({ preventScroll: true });
+    autoFocus(fields.get(field)!.control, { preventScroll: true });
     restoringFocus = false;
+  }
+  // Keeps focus inside the label editor so leaving it saves; on touch, without raising the keyboard.
+  function keepLabelFocus() {
+    const entry = fields.get("labels")!;
+    if (autoFocus(entry.control)) return;
+    entry.editor.tabIndex = -1;
+    entry.editor.focus({ preventScroll: true });
   }
   function end(field: MetadataField, restoreFocus = true) {
     fields.get(field)!.editing = false;
@@ -207,7 +218,7 @@ export function mountMetadata(root: HTMLElement, notify: Notify) {
             entry.labels = entry.labels.filter((value) => value !== label);
             paintChips();
             paintChoices();
-            entry.control.focus();
+            keepLabelFocus();
           },
         }),
       );
@@ -226,7 +237,7 @@ export function mountMetadata(root: HTMLElement, notify: Notify) {
     entry.input.update({ value: "" });
     paintChips();
     paintChoices();
-    entry.control.focus();
+    keepLabelFocus();
   }
   function paintChoices() {
     const entry = fields.get("labels")!;

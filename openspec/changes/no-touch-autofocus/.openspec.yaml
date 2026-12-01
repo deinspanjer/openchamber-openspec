@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-01
+goal:
+  Keep the panel from moving focus into a text field on its own on touch devices, so the on-screen
+  keyboard opens only when the user taps a field.

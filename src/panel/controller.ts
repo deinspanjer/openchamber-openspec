@@ -34,6 +34,7 @@ import type { MetadataField } from "./metadata-view.js";
 import { mountSettings } from "./settings-view.js";
 import { mountSetupDialog } from "./setup-dialog.js";
 import { createNotifier } from "./presentation.js";
+import { applyDevice, autoFocus } from "./device.js";
 
 export { changeItem } from "./prompts.js";
 
@@ -1201,6 +1202,11 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   });
   const detailRoot = document.createElement("div");
   appRoot.append(detailRoot);
+  // Search on keyboard devices; on touch, the project heading, so the on-screen keyboard stays down.
+  function focusBoard() {
+    if (!autoFocus(appRoot.querySelector<HTMLElement>('input[aria-label="Search changes"]')))
+      appRoot.querySelector<HTMLButtonElement>(".heading h1 button")?.focus();
+  }
   const deleteView = mountDeleteDialog(appRoot, client, {
     notify,
     current: () =>
@@ -1225,9 +1231,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       resources.invalidateChange(attempt.scope, attempt.name);
       render();
       loadBoard(true, true);
-      queueMicrotask(() =>
-        appRoot.querySelector<HTMLInputElement>('input[aria-label="Search changes"]')?.focus(),
-      );
+      queueMicrotask(focusBoard);
     },
   });
   const detailView = mountDetailView(detailRoot, {
@@ -1277,9 +1281,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         const opener = [...appRoot.querySelectorAll<HTMLButtonElement>(".card-main")].find(
           (button) => button.textContent === name,
         );
-        (
-          opener ?? appRoot.querySelector<HTMLInputElement>('input[aria-label="Search changes"]')
-        )?.focus();
+        if (opener) opener.focus();
+        else focusBoard();
       });
     },
     selectArtifact,
@@ -1490,6 +1493,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   }
 
   const offReady = host.onReady((ready) => {
+    applyDevice(ready.device);
     boardSurface = ready.surface;
     const changed = directory !== ready.directory;
     const nextSession = ready.session?.id ?? null;

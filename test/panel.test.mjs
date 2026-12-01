@@ -334,6 +334,8 @@ function hostHtml(status = false) {
       surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
       connection: { connected: true, account: "" }, settings: {}, item: null };
     window.__features = value => { ready.features = value; __surface(ready.surface); };
+    window.__device = pointer => { ready.device = { formFactor: pointer === "coarse" ? "phone" : "desktop",
+      pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 }; __surface(ready.surface); };
     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
     addEventListener("message", (event) => {
       const message = event.data;
@@ -7583,6 +7585,92 @@ test("confirmed deletion removes one change and returns to a refreshed, searched
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/delete").length),
       1,
+    );
+    await page.close();
+  });
+});
+
+for (const pointer of ["fine", "coarse"]) {
+  test(`board focus after closing a missing change or deleting one on a ${pointer} pointer`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await page.evaluate((pointer) => __device(pointer), pointer);
+      const expected =
+        pointer === "coarse"
+          ? panel.getByRole("button", { name: "Project and specs", exact: true })
+          : panel.getByRole("searchbox", { name: "Search changes" });
+      const focused = () => expected.evaluate((node) => node === document.activeElement);
+
+      await panel.getByRole("button", { name: "first-change", exact: true }).click();
+      await page.evaluate(() => __remove("first-change"));
+      const deleteChange = panel
+        .locator(".detail .view-utilities")
+        .getByRole("button", { name: "Delete change" });
+      await panel.locator(".detail").getByRole("button", { name: "Refresh", exact: true }).click();
+      await deleteChange.and(panel.locator(":disabled")).waitFor();
+      await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+      assert.equal(await focused(), true, "Back without a card to return to");
+
+      await panel.getByRole("button", { name: "second-change", exact: true }).click();
+      await deleteChange.click();
+      const dialog = panel.getByRole("dialog", { name: /Delete second-change/ });
+      await dialog.getByRole("button", { name: "Delete" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(await focused(), true, "After deletion");
+      await page.close();
+    });
+  });
+}
+
+for (const pointer of ["fine", "coarse"]) {
+  test(`create dialogue opens with focus on the name field only on a ${pointer} pointer`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate((pointer) => __device(pointer), pointer);
+      await panel.getByRole("button", { name: "New change", exact: true }).click();
+      const dialog = panel.getByRole("dialog", { name: "New change" });
+      const expected =
+        pointer === "coarse"
+          ? dialog.getByRole("button", { name: "Cancel", exact: true })
+          : dialog.getByRole("textbox", { name: "Change name" });
+      assert.equal(await expected.evaluate((node) => node === document.activeElement), true);
+      await page.close();
+    });
+  });
+}
+
+test("removing a label by touch saves when focus leaves without raising the keyboard", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas("first-change", ["frontend", "backend"]);
+      __device("coarse");
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    await panel.getByRole("button", { name: "Remove backend", exact: true }).click();
+    assert.equal(
+      await panel
+        .locator(".metadata-label-box")
+        .evaluate((node) => node === document.activeElement),
+      true,
+    );
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).focus();
+    await page.waitForFunction(() =>
+      __requests.some(
+        (item) =>
+          item.path === "/metadata" &&
+          item.body.field === "labels" &&
+          JSON.stringify(item.body.value) === '["frontend"]',
+      ),
     );
     await page.close();
   });

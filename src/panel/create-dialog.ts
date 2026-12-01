@@ -1,4 +1,5 @@
 import { mountButton, mountTextField } from "@openchamber/sdk/ui";
+import { isTouch } from "./device.js";
 import { isChangeName } from "../model.js";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
@@ -275,6 +276,8 @@ export function mountCreateDialog(
         if (!attempt && draftScope && !sameContext(draftScope)) discardDraft();
         draftScope ??= callbacks.current();
         paint();
+        // showModal() focuses the first control, the name field; on touch that raises the keyboard.
+        cancelRoot.querySelector("button")!.autofocus = isTouch();
         dialog.showModal();
       }
     },
