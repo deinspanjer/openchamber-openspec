@@ -56,7 +56,9 @@ with your Small Model.
 and **Specs**.
 
 **Work Status.** See the current session's linked change, session activity and task progress. Choose
-**Open** to review the change on the board.
+**Open** to review the change on the board. To link a change to a chat yourself, choose **OpenSpec**
+in the composer's attach menu, pick the change and send your message. Remove the link from the
+chat's context sources.
 
 ## Contribute
 
