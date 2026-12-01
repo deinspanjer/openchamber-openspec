@@ -419,6 +419,28 @@ test("archived listing and documents decode real CLI and reject stale names and 
   });
 });
 
+test("clearing a goal removes it from metadata instead of recording an empty goal", async () => {
+  await withProjects(async (root) => {
+    await fixtureChange(root, "editable", "Original");
+    const metadata = join(root, "openspec", "changes", "editable", ".openspec.yaml");
+    await withService(async (url) => {
+      const response = await fetch(`${url}/metadata`, {
+        method: "POST",
+        headers: { authorization: "Bearer test-token" },
+        body: JSON.stringify({
+          directory: root,
+          expectedRoot: root,
+          change: "editable",
+          field: "goal",
+          value: "   ",
+        }),
+      });
+      assert.deepEqual(await response.json(), { goal: null, affectedAreas: [] });
+      assert.doesNotMatch(await readFile(metadata, "utf8"), /^goal:/m);
+    });
+  });
+});
+
 test("metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async () => {
   await withProjects(async (root) => {
     await fixtureChange(root, "editable", "Original");
@@ -2557,6 +2579,36 @@ test("scoped routes read and create changes in a disposable real OpenSpec projec
       });
       assert.equal(created.status, 200);
       assert.equal((await created.json()).change, "another-change");
+    });
+  });
+});
+
+test("real CLI creation without a goal records no goal metadata", async () => {
+  await withProjects(async (directory) => {
+    await withService(async (url) => {
+      const post = async (path, body) =>
+        fetch(`${url}${path}`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory, expectedRoot: directory, ...body }),
+        });
+      for (const [name, goal] of [
+        ["goalless-change", undefined],
+        ["empty-goal-change", ""],
+        ["blank-goal-change", "   "],
+      ]) {
+        assert.equal((await post("/create", { name, goal })).status, 200, name);
+        const metadata = await readFile(
+          join(directory, "openspec", "changes", name, ".openspec.yaml"),
+          "utf8",
+        );
+        assert.doesNotMatch(metadata, /^goal:/m, name);
+      }
+      const summaries = await (await post("/summaries", {})).json();
+      assert.deepEqual(
+        summaries.changes.map((entry) => entry.summary.goal),
+        [null, null, null],
+      );
     });
   });
 });

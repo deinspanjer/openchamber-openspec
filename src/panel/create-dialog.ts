@@ -4,7 +4,7 @@ import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
 import type { Notify } from "./presentation.js";
 
-type Attempt = { scope: Scope; name: string; goal: string };
+type Attempt = { scope: Scope; name: string; goal?: string };
 type Mode =
   | "editing"
   | "submitting"
@@ -55,7 +55,7 @@ export function mountCreateDialog(
   const goalField = mountTextField(goalRoot, {
     label: "Goal",
     value: "",
-    placeholder: "What should this change make possible?",
+    placeholder: "Optional: what should this change make possible?",
     multiline: true,
     rows: 4,
     onChange: (value) => {
@@ -226,11 +226,7 @@ export function mountCreateDialog(
       nameField.update({ error: "Use lowercase letters or digits separated by single hyphens." });
       return;
     }
-    if (!submittedGoal) {
-      goalField.update({ error: "Goal is required." });
-      return;
-    }
-    attempt = { scope: current, name: submittedName, goal: submittedGoal };
+    attempt = { scope: current, name: submittedName, goal: submittedGoal || undefined };
     const original = attempt;
     const currentGeneration = ++generation;
     mode = "submitting";

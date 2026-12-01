@@ -514,7 +514,7 @@ function hostHtml(status = false) {
           else finish();
         }
         else if (path === "/create") {
-          if (createWrites) changes.push({ id: body.name, goal: body.goal, completedTasks: 0, totalTasks: 0 });
+          if (createWrites) changes.push({ id: body.name, goal: body.goal ?? null, completedTasks: 0, totalTasks: 0 });
           const finish = () => {
             if (createReply === "invalid-json") reply({ status: 200, body: "{" });
             else if (createReply === "null") send(null);
@@ -6820,6 +6820,26 @@ test("numeric-prefixed names are created and shown on the board", async () => {
       await page.evaluate(() => __requests.filter((request) => request.path === "/create").length),
       1,
     );
+    await page.close();
+  });
+});
+
+test("creation with only a name sends no goal", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "New change" }).click();
+    await panel.getByLabel("Change name", { exact: true }).fill("name-only");
+    await panel.getByRole("dialog").getByLabel("Goal").fill("   ");
+    await panel.getByRole("button", { name: "Create", exact: true }).click();
+    await panel.getByRole("button", { name: "name-only" }).waitFor();
+    const bodies = await page.evaluate(() =>
+      __requests.filter((request) => request.path === "/create").map((request) => request.body),
+    );
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].name, "name-only");
+    assert.equal("goal" in bodies[0], false);
     await page.close();
   });
 });

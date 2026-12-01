@@ -319,7 +319,7 @@ export function createOpenSpecAdapter(
     if (!Array.isArray(areas) || areas.some((area) => typeof area !== "string" || !area.length))
       throw new Error("Invalid affected areas.");
     return {
-      goal: typeof fields.goal === "string" ? fields.goal : null,
+      goal: typeof fields.goal === "string" && fields.goal.trim() ? fields.goal : null,
       affectedAreas: areas as string[],
     };
   }
@@ -573,7 +573,7 @@ export function createOpenSpecAdapter(
   async function createChange(
     directory: string,
     name: string,
-    goal: string,
+    goal: string | undefined,
     expectedRoot?: string,
     expectedPlanning?: string,
   ): Promise<CliResult> {
@@ -581,7 +581,7 @@ export function createOpenSpecAdapter(
       return failure(
         serviceError("BAD_CHANGE", "Use lowercase letters or digits separated by single hyphens."),
       );
-    if (!goal.trim()) return failure(serviceError("BAD_GOAL", "Goal is required."));
+    const recordedGoal = goal?.trim();
     const current = await context(directory, expectedRoot, expectedPlanning);
     if ("code" in current) return failure(current);
     const pinned = await context(dirname(current.planningRoot));
@@ -599,7 +599,7 @@ export function createOpenSpecAdapter(
     try {
       const result = await checked(
         pinned.root,
-        ["new", "change", name, "--goal", goal.trim()],
+        recordedGoal ? ["new", "change", name, "--goal", recordedGoal] : ["new", "change", name],
         pinned,
       );
       if (!result.ok)
@@ -942,7 +942,8 @@ export function createOpenSpecAdapter(
     const document = parseDocument(text);
     if (document.errors.length || (document.contents && !isMap(document.contents)))
       throw serviceError("BAD_METADATA", "Metadata must be a YAML mapping.");
-    document.set(field === "goal" ? "goal" : "affected_areas", value);
+    if (field === "goal" && value === "") document.delete("goal");
+    else document.set(field === "goal" ? "goal" : "affected_areas", value);
     const encoded = document.toString();
     if (Buffer.byteLength(encoded) > 240_000)
       throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);
