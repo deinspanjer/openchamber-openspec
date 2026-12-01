@@ -1,10 +1,17 @@
 import { mountBadge, mountButton, mountTabs } from "@openchamber/sdk/ui";
-import { documentKey, type DocumentDescriptor, type Task, type Workflow } from "../contracts.js";
+import {
+  documentKey,
+  type DocumentDescriptor,
+  type Task,
+  type ValidationResult,
+  type Workflow,
+} from "../contracts.js";
 import type { DerivedChange } from "../model.js";
 import type { ReadState } from "./resources.js";
 import { mountDocumentView } from "./document-view.js";
 import { mountTasksView } from "./tasks-view.js";
-import { stageLabel, workflowLabel } from "./workflow.js";
+import { stageLabel } from "./workflow.js";
+import { stageActions } from "./workflows.js";
 import { mountPrimaryAction, type PrimaryIntent } from "./primary-action.js";
 import { addButtonIcon } from "./button-icon.js";
 import { mountAreaBadges } from "./area-badges.js";
@@ -21,6 +28,7 @@ export type DetailState = {
   refreshError: string | null;
   pending?: boolean;
   workflows: ReadonlySet<Workflow>;
+  validation: ValidationResult | "pending" | null;
   primaryAction: (intent: PrimaryIntent) => void;
 };
 
@@ -58,7 +66,6 @@ export function mountDetailView(
     selectTasks: () => void;
     retryTasks: () => void;
     retryDocument: (artifact: string, selector: string) => void;
-    action: (intent: "verify" | "explore") => void;
     delete: () => void;
     refresh: () => void;
     openUrl: (url: string) => void;
@@ -187,25 +194,15 @@ export function mountDetailView(
   content.append(readinessNote, documents, tasks);
   const footer = document.createElement("footer");
   footer.className = "detail-footer";
-  const actionRoot = document.createElement("span");
-  const action = mountPrimaryAction(actionRoot, true);
-  const verifyRoot = document.createElement("span");
-  const verify = mountButton(verifyRoot, {
-    label: "verify",
-    variant: "secondary",
-    size: "sm",
-    onClick: () => callbacks.action("verify"),
-  });
-  const exploreRoot = document.createElement("span");
-  const explore = mountButton(exploreRoot, {
-    label: "explore",
-    variant: "secondary",
-    size: "sm",
-    onClick: () => callbacks.action("explore"),
-  });
-  footer.append(exploreRoot, verifyRoot, actionRoot);
+  const action = mountPrimaryAction(footer);
+  const validation = document.createElement("section");
+  validation.className = "detail-validation";
+  validation.setAttribute("aria-label", "Validation result");
+  validation.setAttribute("aria-live", "polite");
+  validation.hidden = true;
+  let shownValidation: DetailState["validation"] = null;
   body.append(toolbar, unavailable, refreshIssue, content);
-  shell.append(header, body, footer);
+  shell.append(header, body, validation, footer);
   root.append(shell);
   let currentOwner: string | null = null;
   let tabSignature = "";
@@ -267,6 +264,8 @@ export function mountDetailView(
       if (!state) {
         reset();
         changeId = "";
+        shownValidation = null;
+        renderValidation(validation, null);
         return;
       }
       if (changeId !== state.change.id) {
@@ -289,19 +288,21 @@ export function mountDetailView(
       refreshMessage.textContent = state.refreshError ?? "";
       refreshIssue.hidden = !state.refreshError;
       retry.update({ disabled: state.loading });
+      const offered = stageActions(state.change, state.workflows);
       action.update({
         id: state.change.id,
         stage: state.change.stage,
-        workflow: workflowLabel(state.change.stage, state.workflows),
+        workflow: offered.primary,
+        items: offered.items,
         disabled: state.unavailable,
         pending: state.pending,
         action: state.primaryAction,
       });
-      exploreRoot.hidden = state.change.stage !== "planning";
-      explore.update({ disabled: state.unavailable });
       deleteAction.update({ disabled: state.unavailable });
-      verifyRoot.hidden = state.change.stage !== "complete" || !state.workflows.has("verify");
-      verify.update({ disabled: state.unavailable });
+      if (shownValidation !== state.validation) {
+        shownValidation = state.validation;
+        renderValidation(validation, state.validation);
+      }
       currentOwner = taskArtifact(state.change);
       const items = state.change.artifacts.map((item) => ({
         id: tabId(item.id),
@@ -431,11 +432,38 @@ export function mountDetailView(
       stageBadge.dispose();
       areas.dispose();
       action.dispose();
-      explore.dispose();
-      verify.dispose();
       tabControl.dispose();
       tasksView.dispose();
       shell.remove();
     },
   };
+}
+
+function renderValidation(container: HTMLElement, value: DetailState["validation"]) {
+  container.hidden = value === null;
+  if (value === null) {
+    container.replaceChildren();
+    return;
+  }
+  const summary = document.createElement("p");
+  summary.className = "validation-summary";
+  if (value === "pending") {
+    summary.textContent = "Validating…";
+    container.replaceChildren(summary);
+    return;
+  }
+  const counted = value.issues.filter(({ level }) => level !== "INFO");
+  summary.textContent = `${value.valid ? "Valid" : "Invalid"} · ${counted.length} ${counted.length === 1 ? "issue" : "issues"}`;
+  const list = document.createElement("ul");
+  list.className = "validation-issues";
+  for (const issue of value.issues) {
+    const item = document.createElement("li");
+    const label = document.createElement("strong");
+    label.textContent = `${issue.level === "INFO" ? "Note" : issue.level}${issue.path === "file" ? "" : ` · ${issue.path}`}`;
+    const message = document.createElement("span");
+    message.textContent = ` ${issue.message}`;
+    item.append(label, message);
+    list.append(item);
+  }
+  container.replaceChildren(summary, ...(list.childElementCount ? [list] : []));
 }

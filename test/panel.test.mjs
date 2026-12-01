@@ -701,7 +701,7 @@ function hostHtml(statusCase, pointer, popovers) {
            __mountBoard(readyFor(event.source).directory);
          if (statusCase && message.type === "resize") {
            const frame = [...document.querySelectorAll("iframe")].find((frame) => frame.contentWindow === event.source);
-           if (frame === popover?.frame)
+           if (frame && frame === popover?.frame)
              frame.style.height = Math.max(48, Math.min(480, message.payload.height + (pointer === "coarse" ? 0 : 2))) + "px";
            else if (frame && !board?.frame.isSameNode(frame))
              frame.style.height = Math.max(24, Math.min(480, message.payload.height)) + "px";
@@ -748,7 +748,7 @@ function hostHtml(statusCase, pointer, popovers) {
             else if (readinessCase && (statusCase !== "compact-planning" || item.id === "first-change")) send({ id: item.id, goal: item.goal, root: currentRoot,
              artifacts: [
                 { id: "proposal", status: readinessCase === "unknown" ? "done" : "ready", outputPath: "proposal.md", requires: [] },
-                 { id: "specs", status: "blocked", outputPath: "specs/**/*.md", requires: ["proposal"] },
+                 { id: "specs", status: readinessCase === "specs-written" ? "done" : "blocked", outputPath: "specs/**/*.md", requires: ["proposal"] },
                 { id: "design", status: "skipped", outputPath: "design.md", requires: ["proposal"] },
                  { id: "tasks", status: readinessCase === "blocked-tasks" ? "blocked" : "done", outputPath: "tasks.md", requires: ["specs"] },
              ], applyRequires: ["tasks"], documents: readinessCase === "available" ?
@@ -934,15 +934,11 @@ for (const [stage, chip, count, current, percent] of [
       for (const [card, action] of [
         [first, chip],
         [second, "apply"],
-      ]) {
-        const names = await card.getByRole("button").allTextContents();
-        assert.deepEqual(
-          names.slice(action === "propose" ? -4 : -3),
-          action === "propose"
-            ? [action, "explore", "sync", "validate"]
-            : [action, "sync", "validate"],
+      ])
+        assert.equal(
+          await card.getByRole("button", { name: action, exact: true }).isVisible(),
+          true,
         );
-      }
       assert.equal(await second.getByText("0/0", { exact: true }).isVisible(), true);
       assert.equal(await second.locator("details").isVisible(), false);
     });
@@ -1052,45 +1048,84 @@ for (const action of ["continue", "update", "Open in board"]) {
   });
 }
 
-for (const [stage, workflows, chips] of [
-  ["planning", null, ["propose", "explore", "sync", "validate"]],
-  ["planning", ["continue"], ["continue", "explore", "sync", "validate"]],
-  ["planning", ["ff"], ["ff", "explore", "sync", "validate"]],
-  ["planning", ["ff", "continue"], ["ff", "explore", "sync", "validate"]],
-  ["progress", [], ["apply", "sync", "validate"]],
-  ["progress", ["ff", "verify"], ["apply", "validate"]],
-  ["complete", [], ["archive", "sync", "validate"]],
-  ["complete", ["verify"], ["archive", "verify", "sync", "validate"]],
+async function menuItems(frame, scope, primary) {
+  const trigger = scope.getByRole("button", { name: `More ${primary} actions`, exact: true });
+  if (!(await trigger.count())) return [];
+  await trigger.click({ timeout: 3000 });
+  // A Work Status menu that would be clipped closes and reopens once the frame has grown.
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const settled = await frame.locator("body").evaluate(() => {
+      const menu = document.querySelector('[role="menu"]');
+      const rect = menu?.getBoundingClientRect();
+      return !!rect && rect.top >= 0 && rect.bottom <= innerHeight;
+    });
+    if (settled) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const items = await frame.getByRole("menuitem").allTextContents();
+  await frame.getByRole("menu").press("Escape");
+  return items;
+}
+
+const worktree = "apply in new worktree";
+const reconcile = "reconcile with main specs";
+for (const [stage, setup, primary, items, surfaces] of [
+  ["planning", {}, "propose", [], ["status", "card", "detail"]],
+  ["planning", { workflows: ["ff"], specs: "written" }, "ff", ["validate"], ["status"]],
+  ["progress", {}, "apply", [worktree, "validate", reconcile], ["status", "card", "detail"]],
+  ["progress", { workflows: ["ff", "verify"] }, "apply", [worktree, "validate"], ["status"]],
+  ["progress", { specs: "skipped" }, "apply", [worktree], ["status"]],
+  ["complete", {}, "archive", ["archive without sync", "sync only", "validate"], ["status"]],
+  [
+    "complete",
+    { workflows: ["verify"] },
+    "archive",
+    ["archive without sync", "sync only", "validate", "verify"],
+    ["status", "card", "detail"],
+  ],
+  [
+    "complete",
+    { workflows: ["verify"], specs: "skipped" },
+    "archive",
+    ["archive without sync", "verify"],
+    ["status"],
+  ],
 ]) {
-  test(`session section selects ${stage} chips: ${chips.join(", ")}`, async () => {
+  test(`${stage} offers ${primary} with [${items.join(", ")}] on ${surfaces.join(", ")}`, async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(`${url}?status=compact-${stage}&hold-ready`);
       await page.waitForFunction(() => typeof window.__releaseReady === "function");
-      await page.evaluate(
-        ({ workflows, skipSpecs }) => {
-          if (workflows !== null) __workflows(workflows);
-          if (skipSpecs) __specsStatus("skipped");
-          __releaseReady();
-        },
-        { workflows, skipSpecs: !chips.includes("sync") },
-      );
-      const frame = page.frameLocator("iframe");
-      const first = frame
+      await page.evaluate(({ workflows, specs }) => {
+        if (workflows) __workflows(workflows);
+        if (specs === "skipped") __specsStatus("skipped");
+        if (specs === "written") __readiness("specs-written");
+        __releaseReady();
+      }, setup);
+      const section = page.frameLocator('iframe[title="OpenSpec test panel"]');
+      const card = section
         .getByRole("article")
-        .filter({ has: frame.getByRole("heading", { name: "first-change" }) });
-      const second = frame
-        .getByRole("article")
-        .filter({ has: frame.getByRole("heading", { name: "second-change" }) });
-      await first.getByRole("button", { name: "validate", exact: true }).waitFor();
-      assert.deepEqual(
-        await first.locator(".card-actions").getByRole("button").allTextContents(),
-        chips,
-      );
-      assert.deepEqual(
-        await second.locator(".card-actions").getByRole("button").allTextContents(),
-        chips.includes("sync") ? ["apply", "sync", "validate"] : ["apply", "validate"],
-      );
+        .filter({ has: section.getByRole("heading", { name: "first-change" }) });
+      await card.getByRole("button", { name: primary, exact: true }).waitFor({ timeout: 3000 });
+      const seen = { status: [primary, ...(await menuItems(section, card, primary))] };
+      if (surfaces.includes("card")) {
+        await page.evaluate(() => {
+          delete window.__releaseReady;
+          __mountBoard();
+        });
+        await page.waitForFunction(() => typeof window.__releaseReady === "function");
+        await page.evaluate(() => __releaseReady());
+        const board = page.frameLocator('iframe[title="OpenSpec test board"]');
+        const boardCard = board.locator(".change-card").filter({ hasText: "first-change" });
+        await boardCard.getByRole("button", { name: primary, exact: true }).waitFor();
+        seen.card = [primary, ...(await menuItems(board, boardCard, primary))];
+        await boardCard.locator(".card-main").click();
+        const footer = board.locator(".detail-footer");
+        await footer.getByRole("button", { name: primary, exact: true }).waitFor();
+        seen.detail = [primary, ...(await menuItems(board, footer, primary))];
+      }
+      for (const surface of surfaces) assert.deepEqual(seen[surface], [primary, ...items], surface);
+      assert.equal(await card.getByRole("button", { name: "explore" }).count(), 0);
     });
   });
 }
@@ -1135,7 +1170,6 @@ test("session section preserves a focused chip when configured workflows or stag
       ),
       true,
     );
-    assert.equal(await card.getByRole("button", { name: "explore", exact: true }).count(), 0);
   });
 });
 
@@ -1327,7 +1361,6 @@ for (const surface of ["section", "board"]) {
           .filter({ hasText: "second-change" })
           .getByRole("button", { name: "apply", exact: true })
           .click();
-        await board.getByRole("menuitem", { name: "Prepare in current chat" }).click();
         await page.waitForFunction(() =>
           __requests.some(({ path, body }) => path === "toast" && body.kind === "success"),
         );
@@ -1807,7 +1840,7 @@ for (const [width, pointer, scenario] of [
 for (const [stage, chip, skill] of [
   ["progress", "apply", "openspec-apply-change"],
   ["planning", "propose", "openspec-propose"],
-  ["progress", "sync", "openspec-sync-specs"],
+  ["complete", "sync only", "openspec-sync-specs"],
 ]) {
   test(`session section ${chip} prepares the unsent workflow draft and tracks its change`, async () => {
     await withPanel(async (browser, url) => {
@@ -1817,7 +1850,17 @@ for (const [stage, chip, skill] of [
       const card = section
         .getByRole("article")
         .filter({ has: section.getByRole("heading", { name: "first-change" }) });
-      await card.getByRole("button", { name: chip, exact: true }).waitFor();
+      const choose = async () => {
+        if (chip !== "sync only") {
+          await card.getByRole("button", { name: chip, exact: true }).click({ timeout: 3000 });
+          return;
+        }
+        await card.getByRole("button", { name: "More archive actions" }).click({ timeout: 3000 });
+        await section.getByRole("menuitem", { name: chip, exact: true }).click();
+      };
+      await card
+        .getByRole("button", { name: chip === "sync only" ? "archive" : chip, exact: true })
+        .waitFor();
       await page.evaluate(() =>
         __seedStorage([
           [
@@ -1830,7 +1873,7 @@ for (const [stage, chip, skill] of [
         ]),
       );
       let expected;
-      if (chip === "sync") {
+      if (chip === "sync only") {
         expected =
           /^Use your skill tool to load and invoke the openspec-sync-specs skill for OpenSpec change "first-change"\.\s+.*report what.*synced.*without archiving/is;
       } else {
@@ -1839,10 +1882,6 @@ for (const [stage, chip, skill] of [
         const boardCard = board.locator(".change-card").filter({ hasText: "first-change" });
         const action = boardCard.getByRole("button", { name: chip, exact: true });
         await action.click({ timeout: 3000 });
-        if (chip === "apply")
-          await board
-            .getByRole("menuitem", { name: "Prepare in current chat", exact: true })
-            .click();
         await page.waitForFunction((skill) => __draft().includes(skill), skill);
         expected = await page.evaluate(() => __draft());
         await page.waitForFunction(
@@ -1854,7 +1893,7 @@ for (const [stage, chip, skill] of [
           ]),
         );
       }
-      await card.getByRole("button", { name: chip, exact: true }).click({ timeout: 3000 });
+      await choose();
       await page.waitForFunction(
         () =>
           __stored()["session-change:fixture-session"]?.changes?.join() ===
@@ -1888,6 +1927,12 @@ test("Work Status archive refreshes once without composing and prevents a repeat
     });
     assert.equal(await archive.isDisabled(), true);
     await archive.evaluate((node) => node.click());
+    await section.getByRole("button", { name: "More archive actions" }).first().click();
+    assert.equal(
+      await section.getByRole("menuitem", { name: "archive without sync" }).isDisabled(),
+      true,
+    );
+    await section.getByRole("menu").press("Escape");
     await page.evaluate(() => __releaseArchive());
     await section.getByText("Archived · not landed", { exact: true }).waitFor();
     assert.deepEqual(
@@ -2009,8 +2054,15 @@ for (const [action, stage, workflows, surface, skill, instruction] of [
     "openspec-update-change",
     /Revise .* existing planning artefacts/,
   ],
-  ["explore", "planning", [], "card", "openspec-explore", /Investigate the purpose/],
-  ["verify", "complete", ["verify"], "card", "openspec-verify-change", null],
+  [
+    "reconcile with main specs",
+    "progress",
+    ["update"],
+    "menu",
+    "openspec-update-change",
+    /Compare .*delta specs with the current main specs.*Leave the main specs and code unchanged\./s,
+  ],
+  ["verify", "complete", ["verify"], "menu", "openspec-verify-change", null],
   [
     "new",
     "progress",
@@ -2046,7 +2098,14 @@ for (const [action, stage, workflows, surface, skill, instruction] of [
         await first.tap();
         controls = page.frameLocator('iframe[title="OpenSpec test popover"]').locator("main");
       }
-      await controls.getByRole("button", { name: action, exact: true }).click({ timeout: 3000 });
+      if (surface === "menu") {
+        const primary = stage === "complete" ? "archive" : "apply";
+        await controls
+          .getByRole("button", { name: `More ${primary} actions`, exact: true })
+          .click({ timeout: 3000 });
+        await section.getByRole("menuitem", { name: action, exact: true }).click();
+      } else
+        await controls.getByRole("button", { name: action, exact: true }).click({ timeout: 3000 });
       await page.waitForFunction((name) => __draft().includes(name), skill, { timeout: 3000 });
       if (action !== "new") {
         await page.waitForFunction(
@@ -2332,7 +2391,19 @@ test("a hidden board does not claim a focus event but a new board still claims o
   });
 });
 
-test("session section validation opens a flyout only when a validation chip is activated", async () => {
+async function chooseValidate(frame, scope, tap) {
+  const trigger = scope.getByRole("button", { name: /^More .+ actions$/ });
+  const item = frame.getByRole("menuitem", { name: "validate", exact: true });
+  if (tap) {
+    await trigger.tap({ timeout: 3000 });
+    await item.tap();
+  } else {
+    await trigger.click({ timeout: 3000 });
+    await item.click();
+  }
+}
+
+test("session section validation opens a flyout only when validate is chosen", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ hasTouch: true });
     await page.goto(`${url}?status=compact-progress&popovers&pointer=coarse`);
@@ -2345,8 +2416,7 @@ test("session section validation opens a flyout only when a validation chip is a
       const card = section
         .getByRole("article")
         .filter({ has: section.getByRole("heading", { name: change }) });
-      const chip = card.getByRole("button", { name: "validate" });
-      await chip.waitFor();
+      await card.getByRole("button", { name: "apply", exact: true }).waitFor();
       assert.equal(
         await page.evaluate(
           (name) =>
@@ -2355,7 +2425,7 @@ test("session section validation opens a flyout only when a validation chip is a
         ),
         false,
       );
-      await chip.tap({ timeout: 3000 });
+      await chooseValidate(section, card, true);
       await flyout
         .getByText(valid ? "Valid · 0 issues" : "Invalid · 23 issues", { exact: true })
         .waitFor({ timeout: 3000 });
@@ -2388,14 +2458,14 @@ for (const failure of ["no geometry", "host rejection"]) {
       const page = await browser.newPage();
       await page.goto(`${url}?status=item&popovers`);
       const section = page.frameLocator('iframe[title="OpenSpec test panel"]');
-      const chip = section.getByRole("button", { name: "validate" });
+      const anchor = section.locator(".primary-action");
       if (failure === "no geometry") await page.evaluate(() => __holdValidation());
       else await page.evaluate(() => __rejectNextPopover());
-      await chip.click();
+      await chooseValidate(section, section, false);
       await page.waitForFunction(() => __requests.some(({ path }) => path === "/validate"));
       if (failure === "no geometry") {
-        await chip.evaluate((button) => {
-          button.style.display = "none";
+        await anchor.evaluate((node) => {
+          node.style.display = "none";
         });
         await page.evaluate(() => __releaseValidation());
       } else {
@@ -2403,13 +2473,10 @@ for (const failure of ["no geometry", "host rejection"]) {
       }
       await page.evaluate(() => __theme("light"));
       await section.locator('html[data-oc-theme="light"]').waitFor();
-      await section
-        .locator("button")
-        .filter({ hasText: "validate" })
-        .evaluate((button) => {
-          button.style.removeProperty("display");
-        });
-      await chip.press("ArrowRight");
+      await anchor.evaluate((node) => {
+        node.style.removeProperty("display");
+      });
+      await anchor.dispatchEvent("keydown", { key: "ArrowRight" });
       await page.evaluate(() => __theme("dark"));
       await section.locator('html[data-oc-theme="dark"]').waitFor();
       const attempts = failure === "no geometry" ? 0 : 1;
@@ -2417,7 +2484,7 @@ for (const failure of ["no geometry", "host rejection"]) {
         await page.evaluate(() => __requests.filter(({ path }) => path === "popover-open").length),
         attempts,
       );
-      await chip.click();
+      await chooseValidate(section, section, false);
       await page
         .frameLocator('iframe[title="OpenSpec test popover"]')
         .getByText("Valid · 0 issues")
@@ -2439,8 +2506,7 @@ for (const popovers of [false, true]) {
       const result = popovers
         ? page.frameLocator('iframe[title="OpenSpec test popover"]')
         : section;
-      const chip = section.getByRole("button", { name: "validate" });
-      await chip.waitFor();
+      await section.getByRole("button", { name: "apply", exact: true }).waitFor();
       await page.evaluate(() =>
         __validation({
           valid: true,
@@ -2455,8 +2521,7 @@ for (const popovers of [false, true]) {
           ],
         }),
       );
-      if (popovers) await chip.tap({ timeout: 3000 });
-      else await chip.click({ timeout: 3000 });
+      await chooseValidate(section, section, popovers);
       const note = result.getByText(
         "Note: skip_specs is set in .openspec.yaml: zero deltas accepted",
         {
@@ -2491,15 +2556,12 @@ for (const popovers of [false, true]) {
       const page = await browser.newPage({ hasTouch: popovers });
       await page.goto(`${url}?status=item${popovers ? "&popovers&pointer=coarse" : ""}`);
       const section = page.frameLocator('iframe[title="OpenSpec test panel"]');
-      const chip = section.getByRole("button", { name: "validate" });
       const result = popovers
         ? page.frameLocator('iframe[title="OpenSpec test popover"]')
         : section;
-      if (popovers) await chip.tap();
-      else await chip.click();
+      await chooseValidate(section, section, popovers);
       await result.getByText("Valid · 0 issues").waitFor();
-      if (popovers) await chip.tap();
-      else await chip.click();
+      await chooseValidate(section, section, popovers);
       await page.waitForFunction(
         () => __requests.filter(({ path }) => path === "/validate").length === 2,
         null,
@@ -2521,9 +2583,7 @@ test("session section omits additional validation issues to fit JSON-escaped mes
       const card = section
         .getByRole("article")
         .filter({ has: section.getByRole("heading", { name: "second-change" }) });
-      const chip = card.getByRole("button", { name: "validate" });
-      if (popovers) await chip.tap({ timeout: 3000 });
-      else await chip.click({ timeout: 3000 });
+      await chooseValidate(section, card, popovers);
       const flyout = popovers ? page.frameLocator('iframe[title="OpenSpec test popover"]') : card;
       await flyout.getByText("Invalid · 23 issues", { exact: true }).waitFor({ timeout: 3000 });
       await flyout
@@ -3301,18 +3361,14 @@ for (const pointer of ["coarse", "fine"]) {
         );
       assert.deepEqual(
         chips.map((row) => row.length),
-        [3, 3],
+        [2, 2],
       );
-      for (const row of chips) {
-        for (const [index, box] of row.entries()) {
-          if (pointer === "coarse") {
-            assert.equal(box.height, 28);
-            if (index > 0) {
-              const previous = row[index - 1];
-              assert.ok(box.left - previous.right >= 8 || box.top - previous.bottom >= 8);
-            }
-          } else assert.ok(box.height <= 24);
-        }
+      for (const [primary, menu] of chips) {
+        assert.equal(menu.top, primary.top, "one action row");
+        assert.equal(menu.left, primary.right, "split halves join");
+        for (const box of [primary, menu])
+          if (pointer === "coarse") assert.equal(box.height, 28);
+          else assert.ok(box.height <= 24);
       }
       const lines = await frame
         .locator("footer button:visible, article :is(summary, .flyout-trigger):visible")
@@ -3563,7 +3619,7 @@ test("presentation footer keeps equal 12px control gaps and an external separato
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).click();
     const footer = panel.locator(".detail-footer");
-    const checkSpacing = async (wrapped = false) => {
+    const checkSpacing = async () => {
       const layout = await footer.evaluate((node) => {
         const rect = node.getBoundingClientRect();
         const buttons = [...node.querySelectorAll("button")]
@@ -3605,7 +3661,6 @@ test("presentation footer keeps equal 12px control gaps and an external separato
         await footer.evaluate((node) => node.getBoundingClientRect().height),
       );
       assert.equal(layout.overflow, false);
-      if (wrapped) assert.ok(layout.rows > 1);
     };
     for (const width of [320, 1076]) {
       await page.setViewportSize({ width, height: 700 });
@@ -3616,7 +3671,6 @@ test("presentation footer keeps equal 12px control gaps and an external separato
       }
     }
     await footer.getByRole("button", { name: "apply", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() =>
       __draft().startsWith(
         'Use your skill tool to load and invoke the openspec-apply-change skill for OpenSpec change "first-change".',
@@ -3627,12 +3681,9 @@ test("presentation footer keeps equal 12px control gaps and an external separato
       __workflows(["verify"]);
     });
     await panel.getByRole("button", { name: "refresh", exact: true }).click();
-    await footer.getByRole("button", { name: "verify", exact: true }).waitFor();
+    await footer.getByRole("button", { name: "More archive actions", exact: true }).waitFor();
     await page.setViewportSize({ width: 320, height: 700 });
-    await footer.evaluate((node) => {
-      node.style.width = "90px";
-    });
-    await checkSpacing(true);
+    await checkSpacing();
     await page.close();
   });
 });
@@ -4183,15 +4234,16 @@ test("board falls back to core workflows without showing the config error", asyn
   });
 });
 
-test("Apply native menu dismisses without dispatch and prepares current-chat drafts on cards and detail", async () => {
+test("Apply menu dismisses without dispatch while apply prepares current-chat drafts on cards and detail", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-    const trigger = card.getByRole("button", { name: "apply", exact: true });
-    await trigger.click();
-    await panel.getByRole("menuitem", { name: "Run in new worktree", exact: true }).waitFor();
+    const trigger = card.getByRole("button", { name: "More apply actions", exact: true });
+    await trigger.focus();
+    await trigger.press("Enter");
+    await panel.getByRole("menuitem", { name: "apply in new worktree", exact: true }).waitFor();
     await panel.getByRole("menu").press("Escape");
     assert.equal(
       await page.evaluate(() =>
@@ -4200,9 +4252,7 @@ test("Apply native menu dismisses without dispatch and prepares current-chat dra
       false,
     );
     assert.equal(await trigger.evaluate((node) => node === document.activeElement), true);
-    await trigger.press("Enter");
-    await panel.getByRole("menu").press("ArrowDown");
-    await panel.getByRole("menu").press("Enter");
+    await card.getByRole("button", { name: "apply", exact: true }).press("Enter");
     await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
     assert.match(
       await page.evaluate(() => __draft()),
@@ -4213,8 +4263,11 @@ test("Apply native menu dismisses without dispatch and prepares current-chat dra
       .locator(".detail-footer")
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 2);
+    assert.equal(
+      await page.evaluate(() => __requests.some((r) => r.path === "start-session")),
+      false,
+    );
     await page.close();
   });
 });
@@ -4241,9 +4294,9 @@ test("new-worktree Apply delegates a path-free first message and opens only afte
     await panel
       .locator(".change-card")
       .filter({ hasText: "first-change" })
-      .getByRole("button", { name: "apply", exact: true })
+      .getByRole("button", { name: "More apply actions", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Run in new worktree", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "apply in new worktree", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "open-session"), null, {
       timeout: 3000,
     });
@@ -4269,7 +4322,6 @@ test("new-worktree Apply delegates a path-free first message and opens only afte
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
     assert.equal(await page.evaluate(() => __draft()), start.text);
     await page.close();
@@ -4315,9 +4367,9 @@ test("worktree Apply preserves partial outcomes, inspects collisions and suppres
       await panel
         .locator(".change-card")
         .filter({ hasText: "first-change" })
-        .getByRole("button", { name: "apply", exact: true })
+        .getByRole("button", { name: "More apply actions", exact: true })
         .click();
-      await panel.getByRole("menuitem", { name: "Run in new worktree", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "apply in new worktree", exact: true }).click();
     };
     const tree = {
       directory: "/retained",
@@ -4395,10 +4447,12 @@ test("worktree Apply preserves partial outcomes, inspects collisions and suppres
     await panel
       .locator(".change-card")
       .filter({ hasText: "first-change" })
-      .getByRole("button", { name: "apply", exact: true })
+      .getByRole("button", { name: "More apply actions", exact: true })
       .click();
     assert.equal(
-      await panel.getByRole("menuitem", { name: "Run in new worktree", exact: true }).isDisabled(),
+      await panel
+        .getByRole("menuitem", { name: "apply in new worktree", exact: true })
+        .isDisabled(),
       true,
     );
     await panel.getByRole("menu").press("Escape");
@@ -4410,9 +4464,9 @@ test("worktree Apply preserves partial outcomes, inspects collisions and suppres
     await panel
       .locator(".change-card")
       .filter({ hasText: "first-change" })
-      .getByRole("button", { name: "apply", exact: true })
+      .getByRole("button", { name: "More apply actions", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Run in new worktree", exact: true }).waitFor();
+    await panel.getByRole("menuitem", { name: "apply in new worktree", exact: true }).waitFor();
     assert.equal(
       await page.evaluate(() => __requests.some((r) => r.path === "open-session")),
       false,
@@ -4435,9 +4489,9 @@ test("worktree Apply resolves worktree ownership and fails missing projects with
       await panel
         .locator(".change-card")
         .filter({ hasText: "first-change" })
-        .getByRole("button", { name: "apply", exact: true })
+        .getByRole("button", { name: "More apply actions", exact: true })
         .click();
-      await panel.getByRole("menuitem", { name: "Run in new worktree", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "apply in new worktree", exact: true }).click();
     };
     await page.evaluate(() => __projects([]));
     await launch();
@@ -4486,12 +4540,13 @@ test("Apply menu rejects a selection from a replaced chat but accepts a newly op
     const trigger = panel
       .locator(".change-card")
       .filter({ hasText: "first-change" })
-      .getByRole("button", { name: "apply", exact: true });
+      .getByRole("button", { name: "More apply actions", exact: true });
+    const worktree = panel.getByRole("menuitem", { name: "apply in new worktree", exact: true });
     await trigger.click();
     await page.evaluate(() => __session({ id: "replacement-chat" }));
     await page.evaluate(() => __theme("light"));
     await panel.locator('html[data-oc-theme="light"]').waitFor();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
+    await worktree.click();
     await assert.rejects(
       page.waitForFunction(
         () => __requests.some((r) => r.path === "compose" || r.path === "start-session"),
@@ -4500,16 +4555,241 @@ test("Apply menu rejects a selection from a replaced chat but accepts a newly op
       ),
       /Timeout/,
     );
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some((r) => r.path === "compose" || r.path === "start-session"),
-      ),
-      false,
-    );
     await trigger.click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
+    await worktree.click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
     await page.close();
+  });
+});
+
+test("a Work Status card menu grows the section frame until every item is visible", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await page.goto(`${url}?status=compact-complete&hold-ready`);
+    await page.waitForFunction(() => typeof window.__releaseReady === "function");
+    await page.evaluate(() => {
+      __workflows(["verify"]);
+      __releaseReady();
+    });
+    const section = page.frameLocator('iframe[title="OpenSpec test panel"]');
+    const card = section
+      .getByRole("article")
+      .filter({ has: section.getByRole("heading", { name: "first-change" }) });
+    await card.getByRole("button", { name: "More archive actions" }).click({ timeout: 3000 });
+    const verify = section.getByRole("menuitem", { name: "verify", exact: true });
+    await page.waitForFunction(
+      () => {
+        const frame = document.querySelector('iframe[title="OpenSpec test panel"]');
+        const popup = frame.contentDocument.querySelector('[role="menu"]');
+        return popup && popup.getBoundingClientRect().bottom <= frame.contentWindow.innerHeight;
+      },
+      null,
+      { timeout: 3000 },
+    );
+    await verify.click();
+    await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('iframe[title="OpenSpec test panel"]')
+          .contentDocument.querySelector("#root").style.minHeight === "",
+    );
+  });
+});
+
+test("Work Status archive without sync archives without syncing specs", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status=compact-complete`);
+    const section = page.frameLocator("iframe");
+    const card = section
+      .getByRole("article")
+      .filter({ has: section.getByRole("heading", { name: "first-change" }) });
+    await card.getByRole("button", { name: "More archive actions" }).click({ timeout: 3000 });
+    await section.getByRole("menuitem", { name: "archive without sync" }).click();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && r.body.message === "Archived first-change."),
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.find((r) => r.path === "/archive").body.skipSpecs),
+      true,
+    );
+    assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
+  });
+});
+
+test("board sync only prepares the spec-sync prompt from a card and the detail", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    for (const surface of ["card", "detail"]) {
+      if (surface === "detail")
+        await card.getByRole("button", { name: "first-change", exact: true }).click();
+      const scope = surface === "card" ? card : panel.locator(".detail-footer");
+      await scope.getByRole("button", { name: "More archive actions" }).click({ timeout: 3000 });
+      await panel.getByRole("menuitem", { name: "sync only", exact: true }).click();
+      await page.waitForFunction(
+        (count) => __requests.filter((r) => r.path === "compose").length === count,
+        surface === "card" ? 1 : 2,
+      );
+      assert.match(
+        await page.evaluate(() => __draft()),
+        /^Use your skill tool to load and invoke the openspec-sync-specs skill for OpenSpec change "first-change"\./,
+      );
+    }
+    assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "/archive")), false);
+  });
+});
+
+test("Work Status apply in new worktree starts Apply in a new session without composing", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status=compact-progress`);
+    const section = page.frameLocator("iframe");
+    const card = section
+      .getByRole("article")
+      .filter({ has: section.getByRole("heading", { name: "second-change" }) });
+    await page.evaluate(() =>
+      __startResult({
+        sessionId: "apply-session",
+        directory: "/new-worktree",
+        sent: "sent",
+        linked: true,
+        worktree: {
+          directory: "/new-worktree",
+          name: "second-change",
+          branch: "second-change",
+          status: "ready",
+        },
+      }),
+    );
+    await card.getByRole("button", { name: "More apply actions" }).click({ timeout: 3000 });
+    await section.getByRole("menuitem", { name: "apply in new worktree", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "open-session"), null, {
+      timeout: 3000,
+    });
+    const start = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.deepEqual(start.data, { kind: "change", change: "second-change" });
+    assert.deepEqual(start.worktree, { kind: "new", name: "second-change" });
+    assert.match(
+      start.text,
+      /^Use your skill tool to load and invoke the openspec-apply-change skill for OpenSpec change "second-change"\./,
+    );
+    assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
+    assert.equal(
+      await page.evaluate(() => __requests.find((r) => r.path === "open-session").body.sessionId),
+      "apply-session",
+    );
+  });
+});
+
+test("Work Status apply in new worktree is disabled while pending and silent after a session switch", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status=compact-progress`);
+    const section = page.frameLocator("iframe");
+    const card = section
+      .getByRole("article")
+      .filter({ has: section.getByRole("heading", { name: "second-change" }) });
+    const trigger = card.getByRole("button", { name: "More apply actions" });
+    const worktree = section.getByRole("menuitem", { name: "apply in new worktree", exact: true });
+    await page.evaluate(() => __holdStart());
+    await trigger.click({ timeout: 3000 });
+    await worktree.click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    await trigger.click();
+    assert.equal(await worktree.isDisabled(), true);
+    await section.getByRole("menu").press("Escape");
+    await page.evaluate(() => __session("replacement-session"));
+    await page.waitForFunction(() => __completed.filter((p) => p === "/changes").length === 2);
+    const afterSwitch = await page.evaluate(() => __requests.length);
+    await page.evaluate(() => __releaseStart());
+    await page.waitForTimeout(100);
+    assert.deepEqual(
+      await page.evaluate(
+        (at) =>
+          __requests.slice(at).filter((r) => ["toast", "open-session", "compose"].includes(r.path)),
+        afterSwitch,
+      ),
+      [],
+    );
+  });
+});
+
+test("board card validate reports the result in a toast without reloading", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    const listings = await page.evaluate(
+      () => __requests.filter((r) => r.path === "/changes").length,
+    );
+    for (const [change, kind, message] of [
+      ["first-change", "success", /^first-change is valid\.$/],
+      [
+        "second-change",
+        "error",
+        /^second-change has 23 issues: Issue 0 x+\. Open the change to see every issue\.$/,
+      ],
+    ]) {
+      const card = panel.locator(".change-card").filter({ hasText: change });
+      await chooseValidate(panel, card, false);
+      await page.waitForFunction(
+        (kind) => __requests.some((r) => r.path === "toast" && r.body.kind === kind),
+        kind,
+        { timeout: 3000 },
+      );
+      assert.match(
+        await page.evaluate(
+          (kind) =>
+            __requests.findLast((r) => r.path === "toast" && r.body.kind === kind).body.message,
+          kind,
+        ),
+        message,
+      );
+    }
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      listings,
+    );
+  });
+});
+
+test("detail validate lists the result inline and drops a result that returns after Refresh", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    const footer = panel.locator(".detail-footer");
+    const region = panel.getByRole("region", { name: "Validation result" });
+    await chooseValidate(panel, footer, false);
+    await region.getByText("Valid · 0 issues", { exact: true }).waitFor({ timeout: 3000 });
+    await page.evaluate(() =>
+      __validation({
+        valid: false,
+        issues: [{ level: "ERROR", path: "specs/login/spec.md", message: "Scenario lost." }],
+      }),
+    );
+    await chooseValidate(panel, footer, false);
+    await region.getByText("Invalid · 1 issue", { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(
+      await region.getByRole("listitem").innerText(),
+      "ERROR · specs/login/spec.md Scenario lost.",
+    );
+    await page.evaluate(() => __holdValidation());
+    await chooseValidate(panel, footer, false);
+    await page.waitForFunction(() => __requests.filter((r) => r.path === "/validate").length === 3);
+    await panel.locator(".detail-heading-actions").getByRole("button", { name: "refresh" }).click();
+    await panel.getByText("First version of proposal").waitFor();
+    await page.evaluate(() => __releaseValidation());
+    await page.waitForFunction(() => __completed.filter((p) => p === "/validate").length === 3);
+    await page.waitForTimeout(80);
+    assert.equal(await region.isVisible(), false);
   });
 });
 
@@ -4910,11 +5190,17 @@ async function confirmArchive(panel) {
 
 test("board archive refreshes on success and prepares a draft only for a normal archive failure", async () => {
   await withPanel(async (browser, url) => {
-    for (const mode of ["card-success", "card-failure", "detail-skip", "detail-skip-failure"]) {
+    for (const mode of [
+      "card-success",
+      "card-failure",
+      "card-skip",
+      "detail-skip",
+      "detail-skip-failure",
+    ]) {
       const page = await browser.newPage();
       const panel = await readyArchive(page, url);
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-      const skip = mode.startsWith("detail");
+      const skip = mode.includes("skip");
       const fail = mode.endsWith("failure");
       if (fail)
         await page.evaluate(() =>
@@ -4928,7 +5214,8 @@ test("board archive refreshes on success and prepares a draft only for a normal 
         () => __requests.filter((r) => r.path === "/changes").length,
       );
       if (skip) {
-        await card.getByRole("button", { name: "first-change", exact: true }).click();
+        if (mode.startsWith("detail"))
+          await card.getByRole("button", { name: "first-change", exact: true }).click();
         await panel.getByRole("button", { name: "More archive actions" }).click({ timeout: 2_000 });
         await panel.getByRole("menuitem", { name: "archive without sync" }).click();
       } else await card.getByRole("button", { name: "archive", exact: true }).click();
@@ -6007,11 +6294,11 @@ test("detail back is square and standalone workflow actions use the panel scale"
       height: node.getBoundingClientRect().height,
     }));
     assert.deepEqual(dimensions, { width: 28, height: 28 });
-    assert.equal(
+    assert.deepEqual(
       await panel
         .locator(".detail-footer button:visible")
-        .evaluate((node) => node.getBoundingClientRect().height),
-      28,
+        .evaluateAll((buttons) => buttons.map((node) => node.getBoundingClientRect().height)),
+      [28, 28],
     );
     assert.equal(
       await panel.locator("html").evaluate((node) => node.scrollWidth > innerWidth),
@@ -6240,9 +6527,8 @@ test("safe creation refreshes the board and prompts stay unsent", async () => {
     await panel
       .locator(".change-card")
       .filter({ hasText: "created-change" })
-      .getByRole("button", { name: "apply" })
+      .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((request) => request.path === "compose"));
     const prompt = await page.evaluate(
       () => __requests.find((request) => request.path === "compose")?.body,
@@ -6270,7 +6556,6 @@ test("a fresh-chat draft receives replacement composition without sending or sta
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(
       () => __requests.some((request) => request.path === "compose"),
       null,
@@ -6317,7 +6602,6 @@ test("preparing an unsent draft saves the tracked change for the open session", 
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() =>
       __requests.some((r) => r.path === "toast" && r.body.kind === "success"),
     );
@@ -6369,7 +6653,6 @@ for (const scenario of ["fresh chat", "rejected composition", "replaced context"
         await panel.locator('html[data-oc-theme="light"]').waitFor();
       }
       await action.click();
-      await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
 
       if (scenario === "replaced context") {
@@ -6402,7 +6685,6 @@ test("a tracked change storage failure leaves composition successful", async () 
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "storage"), null, {
       timeout: 3000,
     });
@@ -6436,7 +6718,6 @@ test("saving a tracked change prunes the 100 oldest choices at 1,900 keys", asyn
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __stored()["session-change:fixture-session"], null, {
       // Pruning takes about 160 sequential storage round trips.
       timeout: 30_000,
@@ -6461,7 +6742,6 @@ test("composer rejection reports failure; stale session and directory replies do
     await action.waitFor();
     await page.evaluate(() => __failCompose());
     await action.click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() =>
       __requests.some(
         (request) =>
@@ -6476,7 +6756,6 @@ test("composer rejection reports failure; stale session and directory replies do
       __failCompose();
     });
     await action.click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 2);
     await page.evaluate(() => {
       __session(null);
@@ -6492,7 +6771,6 @@ test("composer rejection reports failure; stale session and directory replies do
       __failCompose();
     });
     await action.click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 3);
     await page.evaluate(() => {
       __directory("/tmp/other-project");
@@ -6519,7 +6797,6 @@ test("detail composer rejection reports host feedback without board navigation o
       .locator(".detail-footer")
       .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() =>
       __requests.some(
         (request) =>
@@ -6554,7 +6831,6 @@ test("canonical-root replacement discards late composer success and failure with
 
     await page.evaluate(() => __holdCompose());
     await action.click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 1);
     await page.evaluate(() => __root("/tmp/fixture-project/other-root"));
     await panel.getByRole("button", { name: "refresh", exact: true }).click();
@@ -6568,7 +6844,6 @@ test("canonical-root replacement discards late composer success and failure with
       __failCompose();
     });
     await action.click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 2);
     await page.evaluate(() => __root("/tmp/fixture-project/third-root"));
     await panel.getByRole("button", { name: "refresh", exact: true }).click();
@@ -6593,9 +6868,8 @@ test("core planning and ready actions prepare the appropriate unsent composer te
     await panel
       .locator(".change-card")
       .filter({ hasText: "second-change" })
-      .getByRole("button", { name: "apply" })
+      .getByRole("button", { name: "apply", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Prepare in current chat", exact: true }).click();
     await page.waitForFunction(() =>
       __draft().startsWith(
         'Use your skill tool to load and invoke the openspec-apply-change skill for OpenSpec change "second-change".',
@@ -6673,75 +6947,6 @@ test("propose includes only recorded goals without sending or writing", async ()
         ["compose"],
       );
     }
-    await page.close();
-  });
-});
-
-test("explore is a secondary, unsent goal-aware action only in Planning", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-    await panel.getByRole("button", { name: "first-change" }).waitFor();
-    await page.evaluate(() => __session(null));
-    assert.equal(
-      await panel
-        .locator(".change-card")
-        .filter({ hasText: "second-change" })
-        .getByRole("button", { name: "explore" })
-        .isVisible(),
-      false,
-    );
-    for (const [stage, setup] of [
-      ["In Progress", () => {}],
-      ["Complete", () => __edit("done")],
-      ["Planning", () => __readiness("pending")],
-    ]) {
-      await page.evaluate(setup);
-      await panel.getByRole("button", { name: "refresh", exact: true }).click();
-      await panel
-        .getByRole("heading", { name: stage === "Planning" ? "Planning 2" : `${stage} 1` })
-        .waitFor();
-      assert.equal(
-        await card.getByRole("button", { name: "explore" }).isVisible(),
-        stage === "Planning",
-      );
-      if (stage === "Planning") {
-        await card.getByRole("button", { name: "explore" }).click();
-        await page.waitForFunction(() => __draft().includes("openspec-explore"));
-        assert.match(await page.evaluate(() => __draft()), /first-change.*Read the proposal/s);
-        assert.match(
-          await page.evaluate(() => __draft()),
-          /^Use your skill tool to load and invoke the openspec-explore skill for OpenSpec change "first-change"\.\nGoal: Read the proposal\n\nInvestigate/,
-        );
-        assert.match(
-          await page.evaluate(() => __draft()),
-          /Discuss .*without file changes or implementation/,
-        );
-      }
-      assert.equal(
-        await panel
-          .getByRole("heading", { name: stage === "Planning" ? "Planning 2" : `${stage} 1` })
-          .count(),
-        1,
-      );
-    }
-    await page.evaluate(() => {
-      __goal("first-change", null);
-    });
-    await panel.getByRole("button", { name: "refresh", exact: true }).click();
-    await panel.getByRole("button", { name: "refresh", exact: true, disabled: false }).waitFor();
-    await card.getByRole("button", { name: "explore" }).click();
-    await page.waitForFunction(() => __draft().includes('"first-change".\n\n'));
-    const draft = await page.evaluate(() => __draft());
-    assert.doesNotMatch(draft, /Goal:|record a|write a/);
-    assert.equal(
-      await page.evaluate(
-        () => __requests.filter((r) => ["prompt", "start-session"].includes(r.path)).length,
-      ),
-      0,
-    );
     await page.close();
   });
 });
@@ -7029,8 +7234,8 @@ test("long change titles and completed-card actions remain reachable at sidebar 
     }, name);
     await panel.getByRole("button", { name: "refresh", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: name });
-    await card.getByRole("button", { name: "verify" }).waitFor();
-    for (const label of ["archive", "verify"]) {
+    await card.getByRole("button", { name: "More archive actions" }).waitFor();
+    for (const label of ["archive", "More archive actions"]) {
       const box = await card.getByRole("button", { name: label, exact: true }).boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= 320, `${label} fits the sidebar`);
     }
@@ -7407,87 +7612,27 @@ test("a context switch during uncertain deletion reconciles the original root on
   });
 });
 
-test("completed board and detail offer Verify only when configured", async () => {
+test("verify in the detail's archive menu prepares a verify prompt without archiving", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change" }).waitFor();
-    await page.evaluate(() => __edit("new text"));
+    await page.evaluate(() => {
+      __edit("new text");
+      __workflows(["verify"]);
+    });
     await panel.getByRole("button", { name: "refresh", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "archive", exact: true }).waitFor();
-    assert.equal(await card.getByRole("button", { name: "verify", exact: true }).count(), 0);
     await card.getByRole("button", { name: "first-change", exact: true }).click();
     const footer = panel.locator(".detail-footer");
-    await footer.getByRole("button", { name: "archive", exact: true }).waitFor();
-    assert.equal(await footer.getByRole("button", { name: "verify", exact: true }).count(), 0);
-    await panel.getByRole("button", { name: "Back to changes" }).click();
-    await page.evaluate(() => __workflows(["verify"]));
-    await panel.getByRole("button", { name: "refresh", exact: true }).click();
-    await card.getByRole("button", { name: "verify", exact: true }).waitFor({ timeout: 3000 });
-    assert.deepEqual(await card.locator(".card-actions button:visible").allTextContents(), [
-      "verify",
-      "archive",
-    ]);
-    assert.equal(
-      await card.getByRole("button", { name: "archive" }).getAttribute("data-variant"),
-      "default",
-    );
-    assert.equal(
-      await card.getByRole("button", { name: "verify" }).getAttribute("data-variant"),
-      "secondary",
-    );
-    const colours = await card.locator(".card-actions").evaluate((row) => {
-      const primary = row.querySelector('[data-variant="default"]');
-      const secondary = row.querySelector('[data-variant="secondary"]');
-      return {
-        primary: getComputedStyle(primary).backgroundColor,
-        secondary: getComputedStyle(secondary).backgroundColor,
-      };
-    });
-    assert.equal(colours.secondary, "rgb(32, 38, 42)");
-    assert.notEqual(colours.primary, colours.secondary);
-    assert.equal(await card.getByRole("button", { name: "verify" }).isEnabled(), true);
-    assert.equal(await panel.getByRole("heading", { name: "Complete 1" }).count(), 1);
-    await card.getByRole("button", { name: "first-change" }).click();
-    assert.equal(
-      await panel
-        .locator(".detail-footer")
-        .getByRole("button", { name: "archive", exact: true })
-        .getAttribute("data-variant"),
-      "default",
-    );
-    assert.equal(
-      await panel
-        .locator(".detail-footer")
-        .getByRole("button", { name: "verify" })
-        .getAttribute("data-variant"),
-      "secondary",
-    );
-    assert.equal(
-      await panel
-        .locator(".detail-footer")
-        .getByRole("button", { name: "verify" })
-        .evaluate((button) => getComputedStyle(button).backgroundColor),
-      colours.secondary,
-    );
-    assert.equal(
-      await panel
-        .locator(".detail-heading-actions")
-        .getByRole("button", { name: "refresh" })
-        .getAttribute("data-variant"),
-      "ghost",
-    );
-    await panel.getByRole("button", { name: "verify", exact: true }).click();
+    await footer.getByRole("button", { name: "More archive actions" }).click();
+    await panel.getByRole("menuitem", { name: "verify", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     assert.equal(
       await page.evaluate(() => __draft()),
       'Use your skill tool to load and invoke the openspec-verify-change skill for OpenSpec change "first-change".',
-    );
-    assert.equal(
-      await panel.getByRole("button", { name: "archive", exact: true }).isEnabled(),
-      true,
     );
     assert.deepEqual(
       await page.evaluate(() =>
@@ -7495,51 +7640,9 @@ test("completed board and detail offer Verify only when configured", async () =>
       ),
       [],
     );
-    assert.equal(await panel.locator(".stage-label").innerText(), "Complete");
     await page.close();
   });
 });
-
-for (const [label, workflows, skill] of [
-  ["ff", ["continue", "ff"], "openspec-ff-change"],
-  ["continue", ["continue"], "openspec-continue-change"],
-  ["propose", ["propose"], "openspec-propose"],
-]) {
-  test(`board and detail Planning primary prepare ${label} for the configured workflows`, async () => {
-    await withPanel(async (browser, url) => {
-      const page = await browser.newPage();
-      await page.goto(`${url}?hold-ready`);
-      const panel = page.frameLocator("iframe");
-      await page.waitForFunction(() => typeof window.__releaseReady === "function");
-      await page.evaluate((configured) => {
-        __workflows(configured);
-        __readiness("pending");
-        __releaseReady();
-      }, workflows);
-      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-      await card.getByRole("button", { name: label, exact: true }).click({ timeout: 3000 });
-      await card.getByRole("button", { name: "first-change", exact: true }).click();
-      await panel
-        .locator(".detail-footer")
-        .getByRole("button", { name: label, exact: true })
-        .click({ timeout: 3000 });
-      await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 2);
-      const prompts = await page.evaluate(() =>
-        __requests.filter((r) => r.path === "compose").map(({ body }) => body),
-      );
-      for (const prompt of prompts) {
-        assert.equal(prompt.mode, "replace");
-        assert.ok(
-          prompt.text.startsWith(
-            `Use your skill tool to load and invoke the ${skill} skill for OpenSpec change "first-change"`,
-          ),
-          prompt.text,
-        );
-        assert.match(prompt.text, /Goal: Read the proposal/);
-      }
-    });
-  });
-}
 
 test("a previously rendered Planning card keeps its captured ff intent after refresh", async () => {
   await withPanel(async (browser, url) => {
@@ -7850,7 +7953,12 @@ test("confirmed unavailable detail keeps the selection and disables its workflow
     await panel.getByRole("button", { name: "first-change" }).click();
     await panel.getByText(/This change is no longer available/).waitFor();
     assert.equal(await panel.locator(".detail-content .document-issue:visible").count(), 0);
-    assert.equal(await panel.locator(".detail-footer button:visible").isDisabled(), true);
+    assert.deepEqual(
+      await panel
+        .locator(".detail-footer button:visible")
+        .evaluateAll((buttons) => buttons.map((button) => button.disabled)),
+      [true, true],
+    );
     assert.equal(
       await panel
         .locator(".detail-toolbar")
@@ -7867,14 +7975,6 @@ test("confirmed unavailable detail keeps the selection and disables its workflow
         .getByRole("button", { name: "apply", exact: true })
         .isDisabled(),
       true,
-    );
-    assert.equal(
-      await panel
-        .locator(".change-card")
-        .filter({ hasText: "first-change" })
-        .getByRole("button", { name: "explore" })
-        .count(),
-      0,
     );
     assert.equal(
       await page.evaluate(() => __requests.filter((request) => request.path === "compose").length),
@@ -7941,8 +8041,8 @@ test("long custom tabs scroll within a 320 px panel without hiding fallback Task
     await panel.getByRole("heading", { name: "Planning 2" }).waitFor();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     assert.deepEqual(await card.locator(".card-actions button:visible").allTextContents(), [
-      "explore",
       "propose",
+      "⌄",
     ]);
     await panel.getByRole("button", { name: "first-change" }).click();
     const custom = panel.getByRole("tab", {
@@ -8125,31 +8225,6 @@ test("long goals remain fully scrollable with reachable detail controls", async 
       assert.ok(await region.evaluate((node) => node.scrollHeight <= node.clientHeight));
       await page.close();
     }
-  });
-});
-
-test("Planning detail explores the same goal with secondary action before propose", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    await page.evaluate(() => __readiness("pending"));
-    await panel.getByRole("button", { name: "refresh", exact: true }).click();
-    await panel.getByRole("heading", { name: "Planning 2" }).waitFor();
-    await panel.getByRole("button", { name: "first-change" }).click();
-    const footer = panel.locator(".detail-footer");
-    assert.deepEqual(await footer.locator("button:visible").allTextContents(), [
-      "explore",
-      "propose",
-    ]);
-    await footer.getByRole("button", { name: "explore" }).click();
-    await page.waitForFunction(() => __draft().includes("openspec-explore"));
-    assert.match(await page.evaluate(() => __draft()), /Read the proposal/);
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "compose").length),
-      1,
-    );
-    await page.close();
   });
 });
 

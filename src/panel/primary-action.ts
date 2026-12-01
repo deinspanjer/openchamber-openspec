@@ -1,51 +1,62 @@
 import { mountButton, mountMenu } from "@openchamber/sdk/ui";
 import type { Stage } from "../model.js";
-import { workflowLabel } from "./workflow.js";
+import { menuLabels, type MenuAction, type PrimaryWorkflow } from "./workflows.js";
 
-type PrimaryWorkflow = ReturnType<typeof workflowLabel>;
-export type PrimaryIntent = PrimaryWorkflow | "worktree" | "skip-specs";
+export type PrimaryIntent = PrimaryWorkflow | MenuAction;
 type State = {
   id: string;
   stage: Stage;
   workflow: PrimaryWorkflow;
+  items: readonly MenuAction[];
   disabled: boolean;
+  /** Complete: an archive is pending. Ready and In Progress: a worktree request is pending. */
   pending?: boolean;
   action: (intent: PrimaryIntent) => void;
 };
 
-export function mountPrimaryAction(root: HTMLElement, allowSkipSpecs = false) {
+/** The stage's primary action as a split button, with its less common actions in a menu. */
+export function mountPrimaryAction(root: HTMLElement, size: "sm" | "xs" = "sm") {
+  const wrapper = document.createElement("span");
+  wrapper.className = "primary-action";
   const buttonRoot = document.createElement("span");
   const menuRoot = document.createElement("span");
   buttonRoot.className = "primary-action-button";
   menuRoot.className = "primary-action-menu";
-  root.append(buttonRoot, menuRoot);
+  wrapper.append(buttonRoot, menuRoot);
+  root.append(wrapper);
   let state: State | null = null;
   let opened: State | null = null;
+  const blocked = (current: State, id: MenuAction) =>
+    current.disabled ||
+    (current.stage === "complete" && !!current.pending) ||
+    (id === "worktree" && !!current.pending);
   const button = mountButton(buttonRoot, {
-    label: "propose",
-    size: "sm",
+    label: "",
+    size,
     onClick: () => {
       if (state) state.action(state.workflow);
     },
   });
   const menu = mountMenu(menuRoot, {
-    label: "apply",
-    size: "sm",
+    label: "⌄",
+    size,
     variant: "default",
     items: [],
     onSelect: (id) => {
       const captured = opened;
       opened = null;
+      const item = id as MenuAction;
       if (
         !captured ||
-        captured.disabled ||
-        state?.disabled ||
-        captured.id !== state?.id ||
-        captured.stage !== state?.stage ||
-        ((id === "worktree" || id === "skip-specs") && state?.pending)
+        !state ||
+        captured.id !== state.id ||
+        captured.stage !== state.stage ||
+        captured.items.join() !== state.items.join() ||
+        !state.items.includes(item) ||
+        blocked(state, item)
       )
         return;
-      captured.action(id === "worktree" || id === "skip-specs" ? id : captured.workflow);
+      captured.action(item);
     },
   });
   const trigger = menuRoot.querySelector("button")!;
@@ -54,39 +65,27 @@ export function mountPrimaryAction(root: HTMLElement, allowSkipSpecs = false) {
   };
   trigger.addEventListener("click", capture, true);
   return {
+    element: wrapper,
     update(next: State) {
       state = next;
-      const apply = next.stage === "ready" || next.stage === "progress";
-      const complete = next.stage === "complete";
-      const splitArchive = complete && allowSkipSpecs;
-      const disabled = next.disabled || (complete && !!next.pending);
-      buttonRoot.hidden = apply;
-      menuRoot.hidden = !apply && !splitArchive;
-      root.classList.toggle("archive-split", splitArchive);
-      button.update({ label: next.workflow, disabled });
-      menu.update({
-        label: splitArchive ? "⌄" : "apply",
-        items: splitArchive
-          ? [{ id: "skip-specs", label: "archive without sync", disabled }]
-          : [
-              { id: "current", label: "Prepare in current chat", disabled: next.disabled },
-              {
-                id: "worktree",
-                label: "Run in new worktree",
-                disabled: next.disabled || next.pending,
-              },
-            ],
+      const split = next.items.length > 0;
+      menuRoot.hidden = !split;
+      wrapper.classList.toggle("split-action", split);
+      button.update({
+        label: next.workflow,
+        disabled: next.disabled || (next.stage === "complete" && !!next.pending),
       });
-      if (splitArchive) trigger.setAttribute("aria-label", "More archive actions");
-      else trigger.removeAttribute("aria-label");
-      trigger.disabled = disabled;
+      menu.update({
+        items: next.items.map((id) => ({ id, label: menuLabels[id], disabled: blocked(next, id) })),
+      });
+      trigger.setAttribute("aria-label", `More ${next.workflow} actions`);
+      trigger.disabled = next.disabled;
     },
     dispose() {
       trigger.removeEventListener("click", capture, true);
       menu.dispose();
       button.dispose();
-      buttonRoot.remove();
-      menuRoot.remove();
+      wrapper.remove();
       opened = state = null;
     },
   };
