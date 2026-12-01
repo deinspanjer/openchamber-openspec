@@ -18,6 +18,11 @@
       prompt test covers the sequential fallback. Confirm the new test fails when the choice always
       returns the sequential prompt.
 
+- [x] 2.4 Clear Archive all's skills list when a skills read starts, so a Refresh read still pending
+      at launch gives the sequential prompt even when the previous read reported the bulk skill. Add
+      a fake-host regression that holds the refreshed read, and confirm it fails when Archive all
+      uses the previous result.
+
 ## 3. Verification
 
 - [x] 3.1 Run `openspec validate archive-all-with-bulk-archive --strict` and `npm run check`.

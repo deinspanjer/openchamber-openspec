@@ -91,6 +91,7 @@ function hostHtml(status = false) {
     let archived = [];
     let archiveFailure = false;
     let skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-sync-specs", "openspec-verify-change", "openspec-archive-change"];
+    window.__defaultSkills = [...skills];
     let specIds = ["search", "users"];
     let specFailure = false;
     let projectConfig = "config.yaml";
@@ -15258,17 +15259,7 @@ test("archive all invokes the bulk archive skill only when the skills read repor
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     const panel = await readyArchive(page, url);
-    await page.evaluate(() =>
-      __skills([
-        "openspec-propose",
-        "openspec-explore",
-        "openspec-apply-change",
-        "openspec-update-change",
-        "openspec-verify-change",
-        "openspec-archive-change",
-        "openspec-bulk-archive-change",
-      ]),
-    );
+    await page.evaluate(() => __skills([...__defaultSkills, "openspec-bulk-archive-change"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.waitForFunction(
       () => __completed.filter((p) => p === "/project/skills").length >= 3,
@@ -15282,6 +15273,32 @@ test("archive all invokes the bulk archive skill only when the skills read repor
     assert.doesNotMatch(text, /openspec-archive-change/);
     for (const pattern of [/positive task total/, /offer only qualifying changes/])
       assert.match(text, pattern);
+    await page.close();
+  });
+});
+
+test("archive all keeps the sequential prompt while a refreshed skills read is pending", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() => __skills([...__defaultSkills, "openspec-bulk-archive-change"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/project/skills").length >= 3,
+    );
+    await page.evaluate(() => {
+      __skills(__defaultSkills);
+      __holdSkillsReads();
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(() => __completed.filter((p) => p === "/summaries").length >= 4);
+    await confirmArchive(panel);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    const { text } = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.doesNotMatch(text, /openspec-bulk-archive-change/);
+    assert.match(text, /load and invoke the openspec-archive-change skill/);
     await page.close();
   });
 });
