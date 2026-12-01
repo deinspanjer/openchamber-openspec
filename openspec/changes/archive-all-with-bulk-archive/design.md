@@ -11,9 +11,12 @@ makes it part of the same read; no second detection path, route or contract shap
 
 ### Fall back to the sequential prompt when unknown
 
-A pending or failed skills read leaves the controller without a list. The prompt choice treats that
-as "not installed" and submits the sequential `openspec-archive-change` prompt, which works with the
-core profile. This never asks an agent to invoke a skill the board has not seen.
+Archive all uses only the result of the latest skills read that has succeeded. While a read is
+pending, including one started by Refresh, or after it failed, the controller holds no list for
+Archive all. Other users, such as the Project view, keep showing the previous result until the read
+settles. The prompt choice treats that as "not installed" and submits the sequential
+`openspec-archive-change` prompt, which works with the core profile. This never asks an agent to
+invoke a skill the board has not seen.
 
 ### One choice function
 
