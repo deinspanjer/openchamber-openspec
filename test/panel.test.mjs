@@ -1858,7 +1858,7 @@ test("status compact rows retain Open focus across activity renders and native t
         await section
           .getByRole("button")
           .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
-        Array(4).fill(hasTouch ? 36 : 28),
+        Array(4).fill(hasTouch ? 44 : 28),
       );
       assert.equal(
         await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
@@ -1947,7 +1947,9 @@ test("status compact rows retain Open focus across activity renders and native t
               (n) =>
                 Math.abs(
                   n.getBoundingClientRect().height -
-                    ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
+                    (matchMedia("(pointer: coarse)").matches
+                      ? Math.max(44, (36 * 20) / 14)
+                      : (28 * 20) / 14),
                 ) < 0.05,
             ),
           ),
@@ -4308,7 +4310,8 @@ test("SDK host interface size scales native board controls and keeps busy icons 
           fontSize + "px",
         );
         const before = await refresh.boundingBox();
-        assert.ok(Math.abs(before.height - ((hasTouch ? 36 : 28) * fontSize) / 14) < 0.05);
+        const native = ((hasTouch ? 36 : 28) * fontSize) / 14;
+        assert.ok(Math.abs(before.height - (hasTouch ? Math.max(44, native) : native)) < 0.05);
         assert.equal(
           await refresh.locator("svg").evaluate((node) => node.getBoundingClientRect().width),
           fontSize,
@@ -9568,13 +9571,14 @@ test("workflows split every stage action into current, new-chat and worktree des
         });
         assert.equal(geometry.gap, width <= 640 ? "4px" : "6px");
         assert.equal(geometry.joined, true);
-        assert.equal(geometry.rows, 1);
+        // Touch-sized controls may wrap the narrow footer instead of fitting one row.
+        if (!hasTouch || width > 640) assert.equal(geometry.rows, 1);
         assert.equal(
           await footer
             .locator("button")
             .first()
             .evaluate((n) => n.getBoundingClientRect().height),
-          hasTouch ? 36 : 28,
+          hasTouch ? 44 : 28,
         );
       }
       await page.evaluate(() => __fontSize("20px"));
@@ -11667,5 +11671,160 @@ test("status ignores legacy tracking storage quota while retaining automatic ref
       false,
     );
     assert.equal(await status.locator("article").count(), 1);
+  });
+});
+
+// Visible controls a finger can activate. Inline prose links are exempt, as in WCAG 2.5.8.
+function smallTouchTargets() {
+  const selector = [
+    "button",
+    "a[href]",
+    "input:not([type=hidden])",
+    "textarea",
+    "select",
+    "summary",
+    '[role="button"]',
+    '[role="tab"]',
+    '[role="switch"]',
+    '[role="menuitem"]',
+    '[role="option"]',
+    '[role="checkbox"]',
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(",");
+  const modal = document.querySelector("dialog:modal");
+  return [...(modal ?? document).querySelectorAll(selector)]
+    .filter(
+      (node) =>
+        !node.closest(".document-content p, .document-content li, .document-content td") &&
+        node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    )
+    .flatMap((node) => {
+      // A collapsed row clips its control to nothing; that control is not a target.
+      let { left, top, right, bottom } = node.getBoundingClientRect();
+      for (let box = node.parentElement; box; box = box.parentElement) {
+        if (!["hidden", "clip"].includes(getComputedStyle(box).overflowY)) continue;
+        const clip = box.getBoundingClientRect();
+        left = Math.max(left, clip.left);
+        top = Math.max(top, clip.top);
+        right = Math.min(right, clip.right);
+        bottom = Math.min(bottom, clip.bottom);
+      }
+      if (right <= left || bottom <= top) return [];
+      const { width, height } = node.getBoundingClientRect();
+      if (width >= 43.5 && height >= 43.5) return [];
+      const name =
+        node.getAttribute("aria-label") ||
+        node.textContent.trim().slice(0, 30) ||
+        node.getAttribute("placeholder") ||
+        node.className;
+      return [`${node.tagName.toLowerCase()} "${name}" ${Math.round(width)}x${Math.round(height)}`];
+    });
+}
+
+test("coarse pointers give every visible control in the main views and dialogues a 44px touch target", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const small = {};
+    const sweep = async (frame, view) => {
+      const found = await frame.locator("html").evaluate(smallTouchTargets);
+      if (found.length) small[view] = found;
+    };
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas("first-change", ["alpha", "beta"]);
+      __archived([
+        { id: "2026-01-01-old", goal: "Old", affectedAreas: [], completedTasks: 1, totalTasks: 1 },
+      ]);
+      __addChanges([{ id: "done-change", goal: "Done", completedTasks: 2, totalTasks: 2 }]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator(".area-label").first().waitFor();
+    await panel
+      .locator(".change-card")
+      .filter({ hasText: "first-change" })
+      .getByRole("button", { name: "Apply", exact: true })
+      .click();
+    await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+    // A linked running session adds the card's activity control and a Work Status row.
+    await page.evaluate(() =>
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Working",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: { name: "first-change", directory, branch: "first-change" },
+          activity: "running",
+          outcome: null,
+          items: [__requests.find((item) => item.path === "attach").body],
+        },
+      ]),
+    );
+    await panel.getByRole("button", { name: "Running: Working", exact: true }).waitFor();
+    await sweep(panel, "board");
+    await panel.getByRole("searchbox", { name: "Search changes" }).fill("change");
+    await sweep(panel, "board-search");
+    await panel.getByRole("searchbox", { name: "Search changes" }).fill("");
+    await panel.locator(".change-card").first().getByRole("button", { name: "More" }).click();
+    await panel.getByRole("menuitem").first().waitFor();
+    await sweep(panel, "board-menu");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "New change", exact: true }).click();
+    await sweep(panel, "create");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Archive all", exact: true }).click();
+    await panel.locator("dialog[open]").waitFor();
+    await sweep(panel, "archive-all");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    await panel.locator("dialog[open]").waitFor();
+    await sweep(panel, "settings");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    await panel.getByText("First version of proposal").waitFor();
+    await sweep(panel, "detail");
+    await panel.getByRole("tab", { name: /^Specs/ }).click();
+    await panel.locator("summary").filter({ hasText: "specs/1.md" }).click();
+    await panel.getByText("Content of specs/1.md").waitFor();
+    await sweep(panel, "detail-specs");
+    await panel.getByRole("tab", { name: /^Tasks/ }).click();
+    await sweep(panel, "detail-tasks");
+    await panel.locator(".view-footer .oc-sdk-menu > button").last().click();
+    await panel.getByRole("menuitem").first().waitFor();
+    await sweep(panel, "detail-menu");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Delete change", exact: true }).click();
+    await panel.locator("dialog[open]").waitFor();
+    await sweep(panel, "delete");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: "done-change", exact: true }).click();
+    await panel.getByRole("button", { name: "Archive", exact: true }).waitFor();
+    await sweep(panel, "done-detail");
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: /^Archived/ }).click();
+    await sweep(panel, "board-archived-open");
+    await panel.getByRole("button", { name: "2026-01-01-old", exact: true }).click();
+    await panel.getByRole("button", { name: "Back to changes" }).waitFor();
+    await sweep(panel, "archived-detail");
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    await panel.getByRole("tab", { name: "Config" }).waitFor();
+    await sweep(panel, "project");
+    await panel.getByRole("tab", { name: /^Specs/ }).click();
+    await panel.locator(".project-page summary").filter({ hasText: "search" }).click();
+    await panel.getByText("Project requirements").first().waitFor();
+    await sweep(panel, "project-specs");
+    await page.goto(`${url}?status`);
+    const status = page.frameLocator("#status");
+    await status.locator("article").waitFor();
+    await sweep(status, "status");
+    assert.deepEqual(small, {});
   });
 });

@@ -121,6 +121,11 @@
           min-height: calc(36rem / 14);
           margin-bottom: calc(6rem / 14);
         }
+        /* Touch targets are at least 44 CSS pixels; the SDK's coarse icon buttons are 36px. */
+        .oc-sdk-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
         .status-row {
           gap: 12px;
           min-height: calc(44rem / 14);

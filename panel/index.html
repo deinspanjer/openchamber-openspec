@@ -531,11 +531,42 @@
       }
       @media (pointer: coarse) {
         .document-tab-panel {
-          min-height: calc(100% - (40rem / 14) - 8px);
+          min-height: calc(100% - max(48px, 40rem / 14) - 8px);
         }
         .metadata-chips,
         .metadata-chips > span {
-          min-height: calc(40rem / 14);
+          min-height: max(44px, 40rem / 14);
+        }
+        /* Touch targets are at least 44 CSS pixels; the SDK's coarse controls are 36-40px. The
+           unused #root argument lifts specificity above component sizing rules, including in
+           dialogues outside #root. */
+        :is(body, #root)
+          :is(
+            button,
+            summary,
+            input:not([type="checkbox"], [type="radio"]),
+            textarea,
+            [role="tab"],
+            [role="switch"],
+            [role="menuitem"],
+            [role="option"]
+          ) {
+          min-height: 44px;
+        }
+        :is(body, #root) :is(button, [role="tab"], [role="switch"]) {
+          min-width: 44px;
+        }
+        .board-search .oc-sdk-search .oc-sdk-input {
+          padding-right: 44px;
+        }
+        .document-panel details:not(.single-document) > summary {
+          align-content: center;
+        }
+        .document-panel details:not(.single-document) {
+          padding-block: 0;
+        }
+        .document-panel details:not(.single-document)[open] {
+          padding-bottom: 9px;
         }
       }
       .refresh-time {
