@@ -2,7 +2,15 @@ import { lstat, open, readdir, realpath, rm, rename } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { parse as parseYaml, parseDocument, isMap } from "yaml";
+import {
+  parse as parseYaml,
+  parseDocument,
+  isMap,
+  isNode,
+  isScalar,
+  type Document as YamlDocument,
+  type Scalar,
+} from "yaml";
 import {
   decodeArtifacts,
   decodeListingEntry,
@@ -917,6 +925,23 @@ export function createOpenSpecAdapter(
     }
   }
 
+  // The yaml library stores a comment directly above a key on that key node, so deleting the pair
+  // would also delete the comment (a file header when goal is the first key). Keep it in place.
+  function removeGoal(document: YamlDocument) {
+    const items = isMap(document.contents) ? document.contents.items : [];
+    const index = items.findIndex((pair) => isScalar(pair.key) && pair.key.value === "goal");
+    if (index < 0) return;
+    const comment = (items[index]!.key as Scalar).commentBefore;
+    items.splice(index, 1);
+    if (!comment) return;
+    const merge = (first?: string | null, second?: string | null) =>
+      [first, second].filter(Boolean).join("\n");
+    const next = items[index]?.key;
+    if (isNode(next)) next.commentBefore = merge(comment, next.commentBefore);
+    else if (index === 0) document.commentBefore = merge(document.commentBefore, comment);
+    else document.comment = merge(comment, document.comment);
+  }
+
   async function writeMetadata(
     directory: string,
     change: string,
@@ -942,7 +967,7 @@ export function createOpenSpecAdapter(
     const document = parseDocument(text);
     if (document.errors.length || (document.contents && !isMap(document.contents)))
       throw serviceError("BAD_METADATA", "Metadata must be a YAML mapping.");
-    if (field === "goal" && value === "") document.delete("goal");
+    if (field === "goal" && value === "") removeGoal(document);
     else document.set(field === "goal" ? "goal" : "affected_areas", value);
     const encoded = document.toString();
     if (Buffer.byteLength(encoded) > 240_000)

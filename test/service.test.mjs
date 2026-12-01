@@ -419,10 +419,11 @@ test("archived listing and documents decode real CLI and reject stale names and 
   });
 });
 
-test("clearing a goal removes it from metadata instead of recording an empty goal", async () => {
+test("clearing a goal removes it from metadata and keeps a comment above it", async () => {
   await withProjects(async (root) => {
     await fixtureChange(root, "editable", "Original");
     const metadata = join(root, "openspec", "changes", "editable", ".openspec.yaml");
+    await writeFile(metadata, "# Header comment\ngoal: Original\nschema: spec-driven\n");
     await withService(async (url) => {
       const response = await fetch(`${url}/metadata`, {
         method: "POST",
@@ -436,7 +437,7 @@ test("clearing a goal removes it from metadata instead of recording an empty goa
         }),
       });
       assert.deepEqual(await response.json(), { goal: null, affectedAreas: [] });
-      assert.doesNotMatch(await readFile(metadata, "utf8"), /^goal:/m);
+      assert.equal(await readFile(metadata, "utf8"), "# Header comment\nschema: spec-driven\n");
     });
   });
 });
