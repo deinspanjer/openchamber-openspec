@@ -42,13 +42,40 @@ capped at 508 − 336 − 32 = 140px, with Goal, Cancel and Create scrolled out 
 
 ### Lift only the overlap the host did not already remove
 
-`deviceLayout` (pure, `src/panel/device.ts`) records the frame's size whenever `keyboard` is 0. With
-the keyboard up, the host's shrink is `closed height − current height` at the same width, and the
-lift is `max(0, keyboard − shrink)`. Full-height frames keep the whole report; the iOS app gets 0;
-a partial shrink keeps the remainder.
+`deviceLayout` (pure, `src/panel/device.ts`) remembers the frame's keyboard-closed height. With the
+keyboard up, the host's shrink is `closed height − current height` at the same width, and the lift
+is `max(0, keyboard − shrink)`. Full-height frames keep the whole report; the iOS app gets 0; a
+partial shrink keeps the remainder.
 
-The frame re-applies on its own `resize` as well as on `ready`, because in the iOS app the frame
-shrink and the `ready` arrive in either order and the shrink does not cause a new `ready`.
+The frame re-applies on its own `resize` as well as on `ready`, because a frame shrink does not
+cause a new `ready`. In the iOS app the two arrive in either order: the settle timer sets
+`--oc-kb-surface` (the frame shrinks) and then dispatches `oc:keyboard-settled`, after which
+`useHostDevice` reads the metrics in a `requestAnimationFrame` and the host posts `ready`. The
+frame's `resize` event and that `ready` message are separate tasks, so the frame can see 390×508
+while the last report still says keyboard 0. Taking that 508 as the closed height would lift the
+full 336px again when the report lands.
+
+So the closed height has two parts: the tallest keyboard-closed size since the last width change,
+and the latest one. A shrink while the report says no keyboard stays unexplained until the next
+report with a keyboard. Then:
+
+- If the unexplained shrink takes the whole keyboard (within 2px of rounding), it was the host's
+  keyboard shrink, and the tallest size is the closed height. The host evidence supports this test:
+  the iOS app raises the drawer by `--oc-kb-surface`, which is the same `keyboardHeight` it
+  reports through `--oc-keyboard-inset`, and the tablet shell drops by `--oc-kb-layout`, also that
+  height.
+- Otherwise it was a host layout change (for example Safari's toolbar), and the latest size is the
+  closed height. A genuinely smaller closed frame therefore never reduces the lift for a keyboard
+  that covers it, so dialogue buttons stay visible.
+
+Once a report with a keyboard resolves it, both parts take the chosen height, so later resizes and
+keyboard height changes while the keyboard stays up use the same reference. A rare misreading
+remains: a layout change that shrinks the closed frame by at least the keyboard's height, followed
+by a keyboard over a full-height frame, would be taken as the host's shrink.
+
+When the keyboard closes, the iOS shell returns to full height at once. If the frame regrows
+before the `keyboard: 0` report arrives, the frame lifts by the stale report for that moment; the
+next report clears it.
 
 Without a comparable closed height (the frame mounted with the keyboard up, or a rotation changed
 the width while it was up) the frame is treated as full height. A needless lift only makes a

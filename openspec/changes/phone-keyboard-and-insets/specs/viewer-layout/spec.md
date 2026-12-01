@@ -33,13 +33,26 @@ immediately above the bar without adding height to it.
 
 The panel SHALL apply the host's reported device metrics on every `ready` and every frame resize.
 It SHALL treat as covered only the part of the reported keyboard that the host has not already
-removed by shrinking the frame below its keyboard-closed height at the same width.
+removed by shrinking the frame below its keyboard-closed height at the same width. A shrink seen
+before the keyboard is reported SHALL count as the host's only when it takes the whole keyboard.
 
 #### Scenario: Frame already shrunk by the host
 
 - **WHEN** the host shrinks the frame by the keyboard's height and still reports that height
 - **THEN** no part of the frame counts as covered, and an open dialogue keeps its keyboard-closed
   height
+
+#### Scenario: Frame shrunk before the keyboard is reported
+
+- **WHEN** the host shrinks the frame by the keyboard's height first and reports the keyboard
+  afterwards
+- **THEN** no part of the frame counts as covered
+
+#### Scenario: Smaller keyboard-closed frame
+
+- **WHEN** the frame becomes shorter for a host layout change, by less than the keyboard's height,
+  and the keyboard then covers the full frame
+- **THEN** the whole reported keyboard counts as covered
 
 #### Scenario: No keyboard-closed height for this width
 

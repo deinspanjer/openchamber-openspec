@@ -731,27 +731,37 @@ const { deviceLayout } = await import(
 
 test("keyboard lift excludes the part the host already took by shrinking the frame", () => {
   const phone = (keyboard) => ({ insets: { top: 47, right: 0, bottom: 34, left: 0 }, keyboard });
-  const open = { width: 390, height: 844 };
-  const closed = deviceLayout(phone(0), open, null);
-  assert.deepEqual(closed.openFrame, open);
+  // Applies each [keyboard, width, height] step in order and returns the last lift.
+  const lift = (...steps) => {
+    let closed = { tallest: null, latest: null };
+    let keyboard;
+    for (const [reported, width, height] of steps)
+      ({ closed, keyboard } = deviceLayout(phone(reported), { width, height }, closed));
+    return keyboard;
+  };
   // Full-height frame: the keyboard covers the frame's bottom 336 px.
-  assert.equal(deviceLayout(phone(336), open, closed.openFrame).keyboard, 336);
-  // The iOS app shrinks the frame by the keyboard and still reports it.
-  assert.equal(deviceLayout(phone(336), { width: 390, height: 508 }, open).keyboard, 0);
+  assert.equal(lift([0, 390, 844], [336, 390, 844]), 336);
+  // The iOS app reports the keyboard, then shrinks the frame by it.
+  assert.equal(lift([0, 390, 844], [336, 390, 844], [336, 390, 508]), 0);
+  // Or shrinks the frame first and reports the keyboard afterwards.
+  assert.equal(lift([0, 390, 844], [0, 390, 508], [336, 390, 508]), 0);
   // A partial shrink leaves the rest of the keyboard over the frame.
-  assert.equal(deviceLayout(phone(336), { width: 390, height: 744 }, open).keyboard, 236);
+  assert.equal(lift([0, 390, 844], [336, 390, 744]), 236);
+  // A smaller keyboard-closed frame (a host layout change) is not mistaken for the keyboard.
+  assert.equal(lift([0, 390, 844], [0, 390, 794], [336, 390, 794]), 336);
   // After a rotation the closed height is unknown, so the frame is not assumed shrunk.
-  assert.equal(deviceLayout(phone(200), { width: 844, height: 300 }, open).keyboard, 200);
+  assert.equal(lift([0, 390, 844], [200, 844, 300]), 200);
   // A frame that opened with the keyboard already up has no closed height either.
-  assert.equal(deviceLayout(phone(336), { width: 390, height: 508 }, null).keyboard, 336);
+  assert.equal(lift([336, 390, 508]), 336);
 });
 
 test("home-indicator room applies only while the keyboard is closed", () => {
   const frame = { width: 390, height: 844 };
   const insets = { top: 47, right: 0, bottom: 34, left: 0 };
-  assert.equal(deviceLayout({ insets, keyboard: 0 }, frame, null).insetBottom, 34);
-  assert.equal(deviceLayout({ insets, keyboard: 336 }, frame, frame).insetBottom, 0);
-  assert.equal(deviceLayout(undefined, frame, null).insetBottom, 0);
+  const closed = { tallest: frame, latest: frame };
+  assert.equal(deviceLayout({ insets, keyboard: 0 }, frame, closed).insetBottom, 34);
+  assert.equal(deviceLayout({ insets, keyboard: 336 }, frame, closed).insetBottom, 0);
+  assert.equal(deviceLayout(undefined, frame, closed).insetBottom, 0);
 });
 
 test("an open dialogue stays above the keyboard's overlap with the frame", async () => {
@@ -791,7 +801,38 @@ test("an open dialogue stays above the keyboard's overlap with the frame", async
           .querySelector("iframe")
           .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "0px",
     );
-    const box = await create.boundingBox();
+    let box = await create.boundingBox();
+    assert.ok(box.y + box.height <= 508);
+    assert.equal(Math.round((await dialog.boundingBox()).height), closedHeight);
+    // Close the keyboard, then let the host shrink the frame before it reports the keyboard.
+    const rootStyle = (name) =>
+      document.querySelector("iframe").contentDocument.documentElement.style.getPropertyValue(name);
+    await page.evaluate(() => {
+      document.querySelector("iframe").style.height = "";
+    });
+    await page.evaluate((value) => __device(value), device(0));
+    await page.waitForFunction(
+      () => document.querySelector("iframe").contentWindow.innerHeight === 844,
+    );
+    await page.waitForFunction(`(${rootStyle})("--oc-inset-bottom") === "34px"`);
+    await page.evaluate(() => {
+      document.querySelector("iframe").style.height = "508px";
+    });
+    await page.waitForFunction(
+      () => document.querySelector("iframe").contentWindow.innerHeight === 508,
+    );
+    // Resize events run in the rendering step before animation frames.
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      return new Promise((done) =>
+        frame.requestAnimationFrame(() => frame.requestAnimationFrame(done)),
+      );
+    });
+    await page.evaluate((value) => __device(value), device(336));
+    // The keyboard report has landed once the home-indicator room drops.
+    await page.waitForFunction(`(${rootStyle})("--oc-inset-bottom") === "0px"`);
+    assert.equal(await page.evaluate(`(${rootStyle})("--oc-keyboard")`), "0px");
+    box = await create.boundingBox();
     assert.ok(box.y + box.height <= 508);
     assert.equal(Math.round((await dialog.boundingBox()).height), closedHeight);
   });
