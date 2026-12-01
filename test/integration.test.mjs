@@ -467,28 +467,67 @@ for (const shared of [false, true])
         await panelFrame.getByRole("heading", { name: "Complete 1" }).waitFor({ timeout: 30000 });
         const completedCard = panelFrame.locator(".change-card").filter({ hasText: change });
         assert.equal(await completedCard.locator(".affected-areas").isVisible(), false);
-        // Back restores focus to the card title and, in an animation frame, the board scroll. SDK
-        // menus close on focus-out or any scroll, including Playwright scrolling a menu item into
-        // view. Wait for both, then choose the first item with the keyboard.
-        await completedCard.locator(".card-main:focus").waitFor();
-        await panelFrame
-          .locator("body")
-          .evaluate(
-            () =>
-              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        // OpenChamber SDK menus (`mountMenu`/`openPopup`) close on focus-out and on any window
+        // scroll. Back restores focus to the card title and, a frame later, the board scroll, and
+        // focusing More may scroll it into view; scroll events arrive in a later frame. Settle the
+        // board scroll and focus before opening, pick with the keyboard (no pointer scrolling), and
+        // reopen at most three times if the menu still closed. The compose count below must be one.
+        const settled = (selector) =>
+          panelFrame.locator("body").evaluate(
+            (_, selector) =>
+              new Promise((resolve, reject) => {
+                const board = document.querySelector(".board-body");
+                let last = board?.scrollTop;
+                let stable = 0;
+                let frames = 0;
+                const step = () => {
+                  const top = board?.scrollTop;
+                  const focused = document.activeElement?.matches(selector);
+                  stable = top === last && focused ? stable + 1 : 0;
+                  last = top;
+                  if (stable >= 5) resolve();
+                  else if (++frames > 600) reject(new Error(`Board did not settle on ${selector}`));
+                  else requestAnimationFrame(step);
+                };
+                requestAnimationFrame(step);
+              }),
+            selector,
           );
-        await completedCard.getByRole("button", { name: "More", exact: true }).focus();
-        await page.keyboard.press("Enter");
-        await panelFrame
-          .getByRole("menuitem", { name: "Verify in current chat", exact: true })
-          .waitFor();
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("Enter");
-        await page.waitForFunction(() =>
-          window.__compose?.text?.startsWith(
-            "Use your skill tool to load and invoke the openspec-verify-change skill for ",
-          ),
-        );
+        await settled(".card-main");
+        const verifyComposed = () =>
+          page.evaluate(() =>
+            (window.__compositions ?? []).some(({ text }) =>
+              text.startsWith(
+                "Use your skill tool to load and invoke the openspec-verify-change skill for ",
+              ),
+            ),
+          );
+        for (let attempt = 1; !(await verifyComposed()); attempt++) {
+          await completedCard.getByRole("button", { name: "More", exact: true }).focus();
+          await settled('button[aria-haspopup="menu"]');
+          await page.keyboard.press("Enter");
+          const item = panelFrame.getByRole("menuitem", {
+            name: "Verify in current chat",
+            exact: true,
+          });
+          try {
+            await item.waitFor({ timeout: 5000 });
+            await page.keyboard.press("ArrowDown");
+            await page.keyboard.press("Enter");
+            await page.waitForFunction(
+              () =>
+                (window.__compositions ?? []).some(({ text }) =>
+                  text.startsWith(
+                    "Use your skill tool to load and invoke the openspec-verify-change skill for ",
+                  ),
+                ),
+              undefined,
+              { timeout: 5000 },
+            );
+          } catch (error) {
+            if (attempt === 3) throw error;
+          }
+        }
         assert.deepEqual(await page.evaluate(() => window.__compositions.map(({ mode }) => mode)), [
           "replace",
         ]);
