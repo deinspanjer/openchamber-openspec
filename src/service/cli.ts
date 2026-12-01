@@ -26,7 +26,7 @@ export type CommandRunner = (
   directory: string,
   args: string[],
   remainingMs?: number,
-  options?: { json?: boolean },
+  options?: { json?: boolean; optOutTelemetry?: boolean },
 ) => Promise<CliResult>;
 
 export function serviceError(
@@ -59,6 +59,8 @@ export async function runOpenSpec(
     stderrBytes?: number;
     graceMs?: number;
     json?: boolean;
+    /** Set OPENSPEC_TELEMETRY=0 for this child only; the service's own environment is unchanged. */
+    optOutTelemetry?: boolean;
   } = {},
 ): Promise<CliResult> {
   if (remainingMs <= 0)
@@ -69,6 +71,7 @@ export async function runOpenSpec(
       options.json === false ? args : [...args, "--json"],
       {
         cwd: directory,
+        ...(options.optOutTelemetry ? { env: { ...process.env, OPENSPEC_TELEMETRY: "0" } } : {}),
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       },
