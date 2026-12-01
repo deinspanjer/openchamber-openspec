@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { request as httpRequest, createServer } from "node:http";
 import {
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -3810,6 +3811,13 @@ async function archiveFixture(
   await writeFile(join(changeDir, "tasks.md"), tasks);
 }
 
+/** The service's planning identity for `directory`'s openspec folder. */
+async function archivePlanning(directory) {
+  const planningRoot = await realpath(join(directory, "openspec"));
+  const { dev, ino } = await lstat(planningRoot, { bigint: true });
+  return JSON.stringify([planningRoot, dev.toString(), ino.toString()]);
+}
+
 async function archiveRequest(url, directory, change, extra = {}) {
   const scope = await (
     await fetch(`${url}/changes`, {
@@ -3923,6 +3931,86 @@ test("archive returns the CLI's refusal as failed evidence and keeps the change 
   });
 });
 
+test(
+  "archive refuses a second archive while one runs, from any frame",
+  { timeout: 30000 },
+  async () => {
+    const directory = await mkdtemp(join(tempDirectory, "openspec-archive-busy-"));
+    await mkdir(join(directory, "openspec", "changes", "first-change"), { recursive: true });
+    await mkdir(join(directory, "openspec", "changes", "second-change"), { recursive: true });
+    try {
+      const started = [];
+      let release;
+      const held = new Promise((resolve) => (release = resolve));
+      await withService(
+        async (url) => {
+          const planning = await archivePlanning(directory);
+          const archive = (change) =>
+            fetch(`${url}/archive`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({
+                directory,
+                expectedRoot: directory,
+                expectedPlanning: planning,
+                change,
+              }),
+            }).then(async (response) => ({
+              status: response.status,
+              value: await response.json(),
+            }));
+          let firstSettled = false;
+          const first = archive("first-change").finally(() => (firstSettled = true));
+          while (!started.length && !firstSettled)
+            await new Promise((resolve) => setImmediate(resolve));
+          assert.deepEqual(
+            started,
+            ["first-change"],
+            JSON.stringify(firstSettled && (await first)),
+          );
+          const second = await archive("second-change");
+          assert.equal(second.status, 409);
+          assert.equal(second.value.error.code, "ARCHIVE_BUSY");
+          assert.equal(second.value.error.outcome, undefined);
+          release();
+          assert.equal((await first).value.outcome, "archived");
+          assert.equal((await archive("second-change")).value.outcome, "archived");
+        },
+        async (_cwd, args) => {
+          if (args[0] === "archive") {
+            started.push(args[1]);
+            if (started.length === 1) await held;
+            return {
+              ok: true,
+              value: {
+                root: { path: directory },
+                archive: { change: args[1], archivedAs: `2026-12-17-${args[1]}` },
+              },
+            };
+          }
+          return {
+            ok: true,
+            value:
+              args[0] === "context"
+                ? { root: { path: directory } }
+                : {
+                    root: { path: directory },
+                    changes: ["first-change", "second-change"].map((name) => ({
+                      name,
+                      completedTasks: 1,
+                      totalTasks: 1,
+                    })),
+                  },
+          };
+        },
+      );
+      assert.deepEqual(started, ["first-change", "second-change"]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
 test("archive reports a timed-out or undecodable CLI run as failed and refuses without budget", async () => {
   const directory = await mkdtemp(join(tempDirectory, "openspec-archive-timeout-"));
   await mkdir(join(directory, "openspec", "changes", "slow-change"), { recursive: true });
@@ -3945,10 +4033,7 @@ test("archive reports a timed-out or undecodable CLI run as failed and refuses w
             body: JSON.stringify({
               directory,
               expectedRoot: directory,
-              expectedPlanning: JSON.stringify([
-                join(directory, "openspec"),
-                ...(await stat(join(directory, "openspec")).then(({ dev, ino }) => [dev, ino])),
-              ]),
+              expectedPlanning: await archivePlanning(directory),
               change: "slow-change",
             }),
           });
