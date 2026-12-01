@@ -5467,6 +5467,38 @@ test("archive all submits one completed-only prompt and preserves rail/page fres
   });
 });
 
+test("archive all invokes the bulk archive skill only when the skills read reports it", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() =>
+      __skills([
+        "openspec-propose",
+        "openspec-explore",
+        "openspec-apply-change",
+        "openspec-update-change",
+        "openspec-verify-change",
+        "openspec-archive-change",
+        "openspec-bulk-archive-change",
+      ]),
+    );
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/project/skills").length >= 3,
+    );
+    await confirmArchive(panel);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    const { text } = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.match(text, /load and invoke the openspec-bulk-archive-change skill/);
+    assert.doesNotMatch(text, /openspec-archive-change/);
+    for (const pattern of [/positive task total/, /offer only qualifying changes/])
+      assert.match(text, pattern);
+    await page.close();
+  });
+});
+
 test("archive all disables loading and absent contexts and invalidates old confirmations", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();

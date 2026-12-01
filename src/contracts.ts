@@ -18,7 +18,8 @@ export const workflowSkills = [
   "openspec-archive-change",
 ] as const;
 export const configSkills = ["openspec-create-config", "openspec-update-config"] as const;
-export const discoveredSkills = [...workflowSkills, ...configSkills] as const;
+export const bulkArchiveSkill = "openspec-bulk-archive-change";
+export const discoveredSkills = [...workflowSkills, ...configSkills, bulkArchiveSkill] as const;
 export type ProjectConfig = {
   root: string;
   planning: string;

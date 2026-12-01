@@ -1128,7 +1128,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         title: "Archive completed OpenSpec changes",
         url: "https://openspec.dev/docs/quickstart",
         navigation: "preserve",
-        text: archiveAllPrompt,
+        text: archiveAllPrompt(skills?.skills),
       });
       if (!current()) return;
       if (result.sessionId && result.sent === "sent") {
