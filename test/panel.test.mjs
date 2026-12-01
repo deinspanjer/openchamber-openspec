@@ -11699,18 +11699,27 @@ function smallTouchTargets() {
         node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
     )
     .flatMap((node) => {
-      // A collapsed row clips its control to nothing; that control is not a target.
+      // The empty Add label row deliberately collapses to zero height; tapping its box reveals it.
+      const field = node.closest(".metadata-label-box > .oc-sdk-field");
+      if (field && field.getBoundingClientRect().height === 0) return [];
+      // Measure what non-scrolling ancestors leave visible. Content inside a scroll container is
+      // reachable by scrolling, so clipping stops at the first scroller.
       let { left, top, right, bottom } = node.getBoundingClientRect();
       for (let box = node.parentElement; box; box = box.parentElement) {
-        if (!["hidden", "clip"].includes(getComputedStyle(box).overflowY)) continue;
+        const { overflowX, overflowY } = getComputedStyle(box);
+        if ([overflowX, overflowY].some((value) => value === "auto" || value === "scroll")) break;
         const clip = box.getBoundingClientRect();
-        left = Math.max(left, clip.left);
-        top = Math.max(top, clip.top);
-        right = Math.min(right, clip.right);
-        bottom = Math.min(bottom, clip.bottom);
+        if (["hidden", "clip"].includes(overflowX)) {
+          left = Math.max(left, clip.left);
+          right = Math.min(right, clip.right);
+        }
+        if (["hidden", "clip"].includes(overflowY)) {
+          top = Math.max(top, clip.top);
+          bottom = Math.min(bottom, clip.bottom);
+        }
       }
-      if (right <= left || bottom <= top) return [];
-      const { width, height } = node.getBoundingClientRect();
+      const width = Math.max(0, right - left);
+      const height = Math.max(0, bottom - top);
       if (width >= 43.5 && height >= 43.5) return [];
       const name =
         node.getAttribute("aria-label") ||
