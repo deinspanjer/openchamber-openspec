@@ -42,11 +42,13 @@ Requires:
 4. Choose **Apply** to implement the plan. Using **New worktree**? Commit the change first. A new
    worktree only gets files already committed on your base branch.
 5. Once complete, choose **Verify**, if enabled, to check the implementation against the plan.
-6. Choose **Archive** to finish the change.
+6. Choose **Archive** to finish the change. It runs `openspec archive`, syncing specs first; from
+   its arrow, **Archive without sync** skips the spec sync. If the archive fails, a prompt to fix it
+   is placed in the current chat.
 
-A change workflow button prepares an editable draft in the current chat and tracks the change in
-that chat before you send. Discarding the draft leaves the link in place. Its arrow offers **New
-chat**; **Apply** also offers **New worktree**.
+Every other change workflow button prepares an editable draft in the current chat and tracks the
+change in that chat before you send. Discarding the draft leaves the link in place. Its arrow offers
+**New chat**; **Apply** also offers **New worktree**.
 
 When the host reports a desktop, Board and Change **More**, workflow arrows and the Board's **View
 and section options** open dropdowns inside the panel, including in narrow panes. On phones, tablets
@@ -67,8 +69,9 @@ explicit choice stays across projects on this device when the host supports devi
 includes goals omitted from List. The filter beside Search offers label conditions and a
 selection-count badge. Narrow lists hide label previews but keep More, the primary action and its
 destination arrow. When those controls cannot fit, scroll their action strip horizontally. Open
-Change for complete names and labels. Collapse stages, or use **Archive all** for completed changes.
-Use **Refresh** after agent edits.
+Change for complete names and labels. Collapse stages, or use **Archive all** to archive every
+completed change; a new session opens only to fix archives that fail. Use **Refresh** after agent
+edits.
 
 **Change view.** Read planning documents and tasks. Edit **Goal** and **Labels**, or generate them
 with your Small Model. Label changes save when focus leaves the field. Press Escape to cancel.

@@ -531,12 +531,6 @@ for (const shared of [false, true])
         await panelFrame.getByRole("heading", { name: "Complete 1" }).waitFor({ timeout: 30000 });
         const completedCard = panelFrame.locator(".change-card").filter({ hasText: change });
         assert.equal(await completedCard.locator(".affected-areas").isVisible(), false);
-        await completedCard.getByRole("button", { name: "Archive", exact: true }).click();
-        await page.waitForFunction(() =>
-          window.__compose?.text?.startsWith(
-            "Use your skill tool to load and invoke the openspec-archive-change skill for ",
-          ),
-        );
         await completedCard.getByRole("button", { name: "More", exact: true }).click();
         await page
           .frameLocator('iframe[title="OpenSpec integration menu"]')
@@ -549,12 +543,7 @@ for (const shared of [false, true])
         );
         assert.deepEqual(await page.evaluate(() => window.__compositions.map(({ mode }) => mode)), [
           "replace",
-          "replace",
         ]);
-        assert.equal(
-          await page.evaluate(() => window.__requests.some((item) => item.path === "/archive")),
-          false,
-        );
         const attachmentsBeforeProject = await page.evaluate(
           () => window.__hostRequests.filter(({ type }) => type === "attach").length,
         );

@@ -24,7 +24,8 @@ import { createIcon } from "./button-icon.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
 import { PANEL_ID } from "./panel-id.js";
 import { mountActionMenus } from "./action-menus.js";
-import { mountPrimaryAction } from "./primary-action.js";
+import { mountPrimaryAction, type PrimaryIntent } from "./primary-action.js";
+import { archiveFailureReason, archiveFallbackPrompt, toastText } from "./archive-prompt.js";
 import { prepareChangePrompt, startWorkflow } from "./workflow-dispatch.js";
 import { actionPrompt } from "./prompts.js";
 import {
@@ -33,7 +34,6 @@ import {
   workflowDestinations,
   type Destination,
   type Workflow,
-  type WorkflowIntent,
 } from "./workflow.js";
 
 type Row = DisplayRow & { live: boolean; change?: DerivedChange; unavailable?: boolean };
@@ -171,23 +171,98 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         notify("error", caught instanceof Error ? caught.message : "Could not open board.");
     }
   }
-  async function runRow(change: DerivedChange, intent: WorkflowIntent) {
+  /**
+   * Archives a tracked change through the CLI, as the board does. The row is already tracked in
+   * this chat, so a result that does not confirm the archive only needs the unsent fallback prompt.
+   */
+  async function archiveRow(
+    change: DerivedChange,
+    captured: BoardScope,
+    generation: number,
+    skipSpecs: boolean,
+  ) {
+    let result;
+    try {
+      result = await client.archive(captured, change.id, { skipSpecs });
+    } catch (caught) {
+      if (current(captured, generation))
+        void notify(
+          "error",
+          toastText(
+            `Couldn't archive ${change.id}. ${caught instanceof Error ? caught.message : ""}`,
+          ),
+        );
+      return;
+    }
+    if (!current(captured, generation)) return;
+    // Success or not, a fresh read reconciles what the CLI did.
+    queueRead();
+    if (result.outcome === "archived") {
+      void notify(
+        result.warnings.length ? "info" : "success",
+        toastText(
+          result.warnings.length
+            ? `Archived ${change.id} with warnings: ${result.warnings.join("; ")}`
+            : `Archived ${change.id}.`,
+        ),
+      );
+      return;
+    }
+    if (skipSpecs) {
+      void notify(
+        "error",
+        toastText(
+          `Couldn't archive ${change.id} without sync: ${archiveFailureReason(result.output)}`,
+        ),
+      );
+      return;
+    }
+    try {
+      await host.compose({
+        text: archiveFallbackPrompt([
+          { change: change.id, command: result.command, output: result.output },
+        ]),
+        mode: "replace",
+      });
+      if (!current(captured, generation)) return;
+      void notify(
+        "error",
+        `Couldn't confirm the archive of ${change.id}. A prompt to fix it is in the composer.`,
+      );
+    } catch (caught) {
+      if (!current(captured, generation)) return;
+      void notify(
+        "error",
+        toastText(
+          `Couldn't confirm the archive of ${change.id}, and the fallback prompt could not be prepared. ${caught instanceof Error ? caught.message : ""}`,
+        ),
+      );
+    }
+  }
+
+  async function runRow(change: DerivedChange, intent: PrimaryIntent) {
     const captured = scope;
     if (!captured) return;
     const generation = epoch;
-    const [workflow, destination] = intent.split(":") as [Workflow, Destination];
+    const [workflow, destination] = intent.split(":") as [Workflow, Destination | "skip-specs"];
     const currentAction = () =>
       current(captured, generation) &&
       !!activeRow(change.id) &&
       rows.some((row) => row.id === change.id && row.change?.stage === change.stage) &&
       !!skills &&
       stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) &&
-      workflowDestinations(workflow).includes(destination);
+      ((workflow === "archive" && destination === "skip-specs") ||
+        workflowDestinations(workflow).includes(destination as Destination));
     const key = JSON.stringify([generation, change.id]);
     if (pending.has(key) || !currentAction()) return;
     pending.add(key);
     render();
     try {
+      if (workflow === "archive" && (destination === "current" || destination === "skip-specs")) {
+        await archiveRow(change, captured, generation, destination === "skip-specs");
+        return;
+      }
+      if (destination === "skip-specs") return;
       if (destination === "current") {
         if (!(await prepareChangePrompt(host, notify, change, workflow, currentAction))) return;
         if (!captured.sessionId || !sessionLinks) {
