@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-01
+goal: Let the board's own OpenSpec commands skip telemetry without changing the global telemetry
+  setting that terminal use follows.
+affected_areas:
+  - service
+  - settings
+  - tests

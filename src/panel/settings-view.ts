@@ -288,7 +288,7 @@ export function mountSettings(
   const telemetrySwitch = mountSwitch(telemetryRoot, {
     label: "OpenSpec telemetry",
     description:
-      "Send anonymous usage data to the OpenSpec maintainers. Environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off.",
+      "Send anonymous usage data to the OpenSpec maintainers. This global setting also applies in your terminal, where environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off. OpenChamber does not pass those variables to the board.",
     checked: true,
     disabled: true,
     onChange: (enabled) => {
@@ -347,6 +347,83 @@ export function mountSettings(
   });
   const versionTitle = document.createElement("h3");
   telemetryRoot.querySelector("button")!.setAttribute("aria-label", "OpenSpec telemetry");
+  // The board-only opt-out, saved by the extension's service.
+  // A pending save survives reopening and directory changes; a write whose outcome is unknown is
+  // reconciled by one fresh read (the service answers it after accepted writes), and the switch
+  // stays disabled until a read succeeds.
+  const boardTelemetryRoot = document.createElement("div");
+  let boardTelemetry = true;
+  let boardTelemetryReady = false;
+  let boardTelemetryMutation: { value: boolean } | null = null;
+  // Counts saves, so a read that started before a save cannot overwrite what that save settled.
+  let boardTelemetrySaves = 0;
+  const boardTelemetryText = (skipped: boolean) =>
+    skipped
+      ? "On: the board's own OpenSpec commands send no telemetry, even when OpenSpec telemetry is on. Your terminal is unaffected. Saved in this extension."
+      : "Off: the board's own OpenSpec commands follow the OpenSpec telemetry setting. Saved in this extension.";
+  const paintBoardTelemetry = () => {
+    if (disposed) return;
+    const checked = boardTelemetryMutation?.value ?? boardTelemetry;
+    boardTelemetrySwitch.update({
+      checked,
+      disabled: !!boardTelemetryMutation || !boardTelemetryReady,
+      description: boardTelemetryText(checked),
+    });
+  };
+  const boardTelemetrySwitch = mountSwitch(boardTelemetryRoot, {
+    label: "Skip telemetry for the board's own CLI calls",
+    description: boardTelemetryText(boardTelemetry),
+    checked: boardTelemetry,
+    disabled: true,
+    onChange: (enabled) => {
+      if (!directory || boardTelemetryMutation || !boardTelemetryReady) return;
+      const captured = directory;
+      const mutation = { value: enabled };
+      boardTelemetryMutation = mutation;
+      boardTelemetrySaves++;
+      paintBoardTelemetry();
+      void client.boardTelemetry(captured, enabled).then(
+        (saved) => {
+          boardTelemetry = saved;
+          boardTelemetryReady = true;
+          if (boardTelemetryMutation === mutation) boardTelemetryMutation = null;
+          paintBoardTelemetry();
+          if (!disposed) notify("success", "Board telemetry setting saved.");
+        },
+        async (caught: unknown) => {
+          if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+            try {
+              const current = await client.boardTelemetry(captured);
+              boardTelemetry = current;
+              boardTelemetryReady = true;
+              if (!disposed)
+                notify(
+                  "info",
+                  "The current board telemetry setting was read after an uncertain save.",
+                );
+            } catch {
+              boardTelemetryReady = false;
+              if (!disposed)
+                notify(
+                  "error",
+                  "Outcome is unresolved; board telemetry could not be observed. Reopen settings to read it before another attempt.",
+                );
+            }
+          } else if (!disposed)
+            notify(
+              "error",
+              caught instanceof Error ? caught.message : "Board telemetry could not be saved.",
+            );
+          if (boardTelemetryMutation === mutation) boardTelemetryMutation = null;
+          paintBoardTelemetry();
+        },
+      );
+    },
+  });
+  boardTelemetryRoot
+    .querySelector("button")!
+    .setAttribute("aria-label", "Skip telemetry for the board's own CLI calls");
+
   versionTitle.textContent = "About";
   const aboutRoot = document.createElement("section");
   aboutRoot.className = "settings-about section-stack";
@@ -396,7 +473,7 @@ export function mountSettings(
   });
   closeRoot.querySelector("button")!.setAttribute("aria-label", "Close settings");
   extensionSection.append(extensionTitle, tooltipRoot);
-  openSpecSection.append(openSpecTitle, telemetryRoot, workflowSection);
+  openSpecSection.append(openSpecTitle, telemetryRoot, boardTelemetryRoot, workflowSection);
   aboutRoot.append(versionTitle, aboutAlert, versions);
   body.append(project, extensionSection, openSpecSection, aboutRoot);
   const actions = document.createElement("footer");
@@ -434,10 +511,32 @@ export function mountSettings(
     });
     telemetryReady = false;
     paintTelemetry();
+    if (!boardTelemetryMutation) boardTelemetryReady = false;
+    paintBoardTelemetry();
     profileReady = false;
     paintWorkflows();
     if (!directory) return;
     const captured = directory;
+    // A pending save settles the switch itself; reading meanwhile could only race it.
+    const boardSaves = boardTelemetrySaves;
+    if (!boardTelemetryMutation)
+      void client.boardTelemetry(captured).then(
+        (current) => {
+          if (started !== generation || boardSaves !== boardTelemetrySaves) return;
+          boardTelemetry = current;
+          boardTelemetryReady = true;
+          paintBoardTelemetry();
+        },
+        (caught: unknown) => {
+          if (started === generation)
+            notify(
+              "error",
+              caught instanceof Error
+                ? caught.message
+                : "Board telemetry could not be read. Reopen settings to try again.",
+            );
+        },
+      );
     void client.settingsConfig(captured).then(
       (value) => {
         if (started !== generation || profileRead !== profileGeneration) return;
@@ -496,6 +595,7 @@ export function mountSettings(
       setup.dispose();
       tooltipsSwitch.dispose();
       telemetrySwitch.dispose();
+      boardTelemetrySwitch.dispose();
       checkboxes.forEach(({ handle }) => handle.dispose());
       apply.dispose();
       cli.dispose();
