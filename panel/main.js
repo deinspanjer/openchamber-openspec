@@ -3280,6 +3280,30 @@ ${GUEST_UI_LOOK_CSS}`;
   function planningWorkflow(set) {
     return set.has("ff") ? "ff" : set.has("continue") ? "continue" : "propose";
   }
+  function primaryWorkflow(stage, set) {
+    return stage === "planning" ? planningWorkflow(set) : stage === "complete" ? "archive" : "apply";
+  }
+  var menuLabels = {
+    worktree: "apply in new worktree",
+    validate: "validate",
+    reconcile: "reconcile with main specs",
+    "skip-specs": "archive without sync",
+    sync: "sync only",
+    verify: "verify"
+  };
+  function hasDeltaSpecs(change) {
+    return !change.artifacts.some(({ id, status }) => id === "specs" && status !== "done");
+  }
+  function stageActions(change, set) {
+    const specs = hasDeltaSpecs(change);
+    const primary2 = primaryWorkflow(change.stage, set);
+    const items = change.stage === "planning" ? [specs && "validate"] : change.stage === "complete" ? ["skip-specs", specs && "sync", specs && "validate", set.has("verify") && "verify"] : ["worktree", specs && "validate", specs && set.has("update") && "reconcile"];
+    return { primary: primary2, items: items.filter((item) => item !== false) };
+  }
+  function offersAction(change, set, intent) {
+    const { primary: primary2, items } = stageActions(change, set);
+    return intent === primary2 || items.some((item) => item === intent) || change.stage === "planning" && (intent === "ff" || intent === "continue" || intent === "propose");
+  }
 
   // src/panel/workflow.ts
   var stages = [
@@ -3288,36 +3312,40 @@ ${GUEST_UI_LOOK_CSS}`;
     { id: "progress", label: "In Progress" },
     { id: "complete", label: "Complete" }
   ];
-  var workflowLabel = (stage, workflows) => stage === "planning" ? planningWorkflow(workflows) : stage === "complete" ? "archive" : "apply";
   var stageLabel = (stage) => stages.find((item) => item.id === stage).label;
 
   // src/panel/primary-action.ts
-  function mountPrimaryAction(root2, allowSkipSpecs = false) {
+  function mountPrimaryAction(root2, size = "sm") {
+    const wrapper = document.createElement("span");
+    wrapper.className = "primary-action";
     const buttonRoot = document.createElement("span");
     const menuRoot = document.createElement("span");
     buttonRoot.className = "primary-action-button";
     menuRoot.className = "primary-action-menu";
-    root2.append(buttonRoot, menuRoot);
+    wrapper.append(buttonRoot, menuRoot);
+    root2.append(wrapper);
     let state = null;
     let opened = null;
+    const blocked = (current, id) => current.disabled || current.stage === "complete" && !!current.pending || id === "worktree" && !!current.pending;
     const button2 = mountButton(buttonRoot, {
-      label: "propose",
-      size: "sm",
+      label: "",
+      size,
       onClick: () => {
         if (state) state.action(state.workflow);
       }
     });
     const menu = mountMenu(menuRoot, {
-      label: "apply",
-      size: "sm",
+      label: "\u2304",
+      size,
       variant: "default",
       items: [],
       onSelect: (id) => {
         const captured = opened;
         opened = null;
-        if (!captured || captured.disabled || state?.disabled || captured.id !== state?.id || captured.stage !== state?.stage || (id === "worktree" || id === "skip-specs") && state?.pending)
+        const item = id;
+        if (!captured || !state || captured.id !== state.id || captured.stage !== state.stage || captured.items.join() !== state.items.join() || !state.items.includes(item) || blocked(state, item))
           return;
-        captured.action(id === "worktree" || id === "skip-specs" ? id : captured.workflow);
+        captured.action(item);
       }
     });
     const trigger = menuRoot.querySelector("button");
@@ -3326,37 +3354,27 @@ ${GUEST_UI_LOOK_CSS}`;
     };
     trigger.addEventListener("click", capture, true);
     return {
+      element: wrapper,
       update(next) {
         state = next;
-        const apply3 = next.stage === "ready" || next.stage === "progress";
-        const complete = next.stage === "complete";
-        const splitArchive = complete && allowSkipSpecs;
-        const disabled = next.disabled || complete && !!next.pending;
-        buttonRoot.hidden = apply3;
-        menuRoot.hidden = !apply3 && !splitArchive;
-        root2.classList.toggle("archive-split", splitArchive);
-        button2.update({ label: next.workflow, disabled });
-        menu.update({
-          label: splitArchive ? "\u2304" : "apply",
-          items: splitArchive ? [{ id: "skip-specs", label: "archive without sync", disabled }] : [
-            { id: "current", label: "Prepare in current chat", disabled: next.disabled },
-            {
-              id: "worktree",
-              label: "Run in new worktree",
-              disabled: next.disabled || next.pending
-            }
-          ]
+        const split = next.items.length > 0;
+        menuRoot.hidden = !split;
+        wrapper.classList.toggle("split-action", split);
+        button2.update({
+          label: next.workflow,
+          disabled: next.disabled || next.stage === "complete" && !!next.pending
         });
-        if (splitArchive) trigger.setAttribute("aria-label", "More archive actions");
-        else trigger.removeAttribute("aria-label");
-        trigger.disabled = disabled;
+        menu.update({
+          items: next.items.map((id) => ({ id, label: menuLabels[id], disabled: blocked(next, id) }))
+        });
+        trigger.setAttribute("aria-label", `More ${next.workflow} actions`);
+        trigger.disabled = next.disabled;
       },
       dispose() {
         trigger.removeEventListener("click", capture, true);
         menu.dispose();
         button2.dispose();
-        buttonRoot.remove();
-        menuRoot.remove();
+        wrapper.remove();
         opened = state = null;
       }
     };
@@ -3711,21 +3729,6 @@ ${GUEST_UI_LOOK_CSS}`;
         actionRoot.className = "card-actions";
         const id = item.change.id;
         const action = mountPrimaryAction(actionRoot);
-        const exploreRoot = document.createElement("span");
-        const explore = mountButton(exploreRoot, {
-          label: "explore",
-          variant: "secondary",
-          size: "sm",
-          onClick: () => cards.get(id)?.current.action("explore")
-        });
-        const verifyRoot = document.createElement("span");
-        const verify = mountButton(verifyRoot, {
-          label: "verify",
-          variant: "secondary",
-          size: "sm",
-          onClick: () => cards.get(id)?.current.action("verify")
-        });
-        actionRoot.prepend(exploreRoot, verifyRoot);
         title.addEventListener("click", () => cards.get(id)?.current.open());
         const status = document.createElement("p");
         status.className = "stale-label";
@@ -3740,10 +3743,6 @@ ${GUEST_UI_LOOK_CSS}`;
           progressRoot,
           progress,
           action,
-          explore,
-          exploreRoot,
-          verify,
-          verifyRoot,
           status,
           current: item
         };
@@ -3760,18 +3759,16 @@ ${GUEST_UI_LOOK_CSS}`;
         value: change.totalTasks ? Math.round(100 * change.completedTasks / change.totalTasks) : 0,
         label: `${change.completedTasks} of ${change.totalTasks} tasks complete`
       });
+      const { primary: primary2, items } = stageActions(change, workflows);
       entry.action.update({
         id: change.id,
         stage: change.stage,
-        workflow: workflowLabel(change.stage, workflows),
+        workflow: primary2,
+        items,
         disabled: item.unavailable,
         pending: item.pending,
         action: item.action
       });
-      entry.explore.update({ disabled: item.unavailable });
-      entry.exploreRoot.hidden = change.stage !== "planning";
-      entry.verifyRoot.hidden = change.stage !== "complete" || !workflows.has("verify");
-      entry.verify.update({ disabled: item.unavailable });
       entry.status.hidden = !item.stale && !item.unavailable;
       if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
       else if (item.stale)
@@ -3854,8 +3851,6 @@ ${GUEST_UI_LOOK_CSS}`;
         for (const [id, entry] of cards) {
           if (ids.has(id)) continue;
           entry.action.dispose();
-          entry.explore.dispose();
-          entry.verify.dispose();
           entry.progress.dispose();
           entry.areas.dispose();
           entry.node.remove();
@@ -3899,8 +3894,6 @@ ${GUEST_UI_LOOK_CSS}`;
         noticesMounted.forEach((handle) => handle.dispose());
         for (const entry of cards.values()) {
           entry.action.dispose();
-          entry.explore.dispose();
-          entry.verify.dispose();
           entry.progress.dispose();
           entry.areas.dispose();
         }
@@ -7611,25 +7604,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     content.append(readinessNote, documents, tasks);
     const footer = document.createElement("footer");
     footer.className = "detail-footer";
-    const actionRoot = document.createElement("span");
-    const action = mountPrimaryAction(actionRoot, true);
-    const verifyRoot = document.createElement("span");
-    const verify = mountButton(verifyRoot, {
-      label: "verify",
-      variant: "secondary",
-      size: "sm",
-      onClick: () => callbacks.action("verify")
-    });
-    const exploreRoot = document.createElement("span");
-    const explore = mountButton(exploreRoot, {
-      label: "explore",
-      variant: "secondary",
-      size: "sm",
-      onClick: () => callbacks.action("explore")
-    });
-    footer.append(exploreRoot, verifyRoot, actionRoot);
+    const action = mountPrimaryAction(footer);
+    const validation = document.createElement("section");
+    validation.className = "detail-validation";
+    validation.setAttribute("aria-label", "Validation result");
+    validation.setAttribute("aria-live", "polite");
+    validation.hidden = true;
+    let shownValidation = null;
     body.append(toolbar, unavailable, refreshIssue, content);
-    shell.append(header, body, footer);
+    shell.append(header, body, validation, footer);
     root2.append(shell);
     let currentOwner = null;
     let tabSignature = "";
@@ -7689,6 +7672,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!state) {
           reset();
           changeId = "";
+          shownValidation = null;
+          renderValidation(validation, null);
           return;
         }
         if (changeId !== state.change.id) {
@@ -7709,19 +7694,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         refreshMessage.textContent = state.refreshError ?? "";
         refreshIssue.hidden = !state.refreshError;
         retry.update({ disabled: state.loading });
+        const offered = stageActions(state.change, state.workflows);
         action.update({
           id: state.change.id,
           stage: state.change.stage,
-          workflow: workflowLabel(state.change.stage, state.workflows),
+          workflow: offered.primary,
+          items: offered.items,
           disabled: state.unavailable,
           pending: state.pending,
           action: state.primaryAction
         });
-        exploreRoot.hidden = state.change.stage !== "planning";
-        explore.update({ disabled: state.unavailable });
         deleteAction.update({ disabled: state.unavailable });
-        verifyRoot.hidden = state.change.stage !== "complete" || !state.workflows.has("verify");
-        verify.update({ disabled: state.unavailable });
+        if (shownValidation !== state.validation) {
+          shownValidation = state.validation;
+          renderValidation(validation, state.validation);
+        }
         currentOwner = taskArtifact(state.change);
         const items = state.change.artifacts.map((item) => ({
           id: tabId(item.id),
@@ -7818,13 +7805,39 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         stageBadge.dispose();
         areas.dispose();
         action.dispose();
-        explore.dispose();
-        verify.dispose();
         tabControl.dispose();
         tasksView.dispose();
         shell.remove();
       }
     };
+  }
+  function renderValidation(container, value) {
+    container.hidden = value === null;
+    if (value === null) {
+      container.replaceChildren();
+      return;
+    }
+    const summary = document.createElement("p");
+    summary.className = "validation-summary";
+    if (value === "pending") {
+      summary.textContent = "Validating\u2026";
+      container.replaceChildren(summary);
+      return;
+    }
+    const counted = value.issues.filter(({ level }) => level !== "INFO");
+    summary.textContent = `${value.valid ? "Valid" : "Invalid"} \xB7 ${counted.length} ${counted.length === 1 ? "issue" : "issues"}`;
+    const list = document.createElement("ul");
+    list.className = "validation-issues";
+    for (const issue of value.issues) {
+      const item = document.createElement("li");
+      const label = document.createElement("strong");
+      label.textContent = `${issue.level === "INFO" ? "Note" : issue.level}${issue.path === "file" ? "" : ` \xB7 ${issue.path}`}`;
+      const message = document.createElement("span");
+      message.textContent = ` ${issue.message}`;
+      item.append(label, message);
+      list.append(item);
+    }
+    container.replaceChildren(summary, ...list.childElementCount ? [list] : []);
   }
 
   // src/panel/spec-view.ts
@@ -8352,10 +8365,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const target = `OpenSpec change "${change.id}"`;
     const goal = change.goal?.trim() ? `
 Goal: ${change.goal}` : "";
-    if (intent === "explore")
-      return `Use your skill tool to load and invoke the openspec-explore skill for ${target}.${goal}
-
-Investigate the purpose, relevant code, options and trade-offs for ${target}. Discuss findings without file changes or implementation.`;
     if (change.stage === "planning")
       return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
 
@@ -8370,6 +8379,27 @@ Complete all remaining tasks in ${target}, then verify the implementation agains
     if (intent === "verify")
       return `Use your skill tool to load and invoke the openspec-verify-change skill for ${target}.`;
     throw new Error("Complete changes are archived through the service.");
+  }
+  function reconcilePrompt(change) {
+    const target = `OpenSpec change "${change.id}"`;
+    const goal = change.goal?.trim() ? `
+Goal: ${change.goal}` : "";
+    return `Use your skill tool to load and invoke the openspec-update-change skill for ${target}.${goal}
+
+Compare ${target}'s delta specs with the current main specs they modify; other changes may have synced or archived since it was written. Keep edits from the main specs that are compatible with this change, ask me about any conflicting intent, and revise this change's artefacts, including design and tasks where affected. Leave the main specs and code unchanged.`;
+  }
+  function syncPrompt(change) {
+    return `Use your skill tool to load and invoke the openspec-sync-specs skill for OpenSpec change "${change.id}".
+
+Report what you synced without archiving the change.`;
+  }
+  function archiveDiagnostic(output) {
+    try {
+      const issue = JSON.parse(output)?.status?.[0]?.message;
+      if (typeof issue === "string") return issue;
+    } catch {
+    }
+    return output;
   }
   function archiveFallbackPrompt(failures) {
     const names2 = failures.map(({ change }) => `"${change}"`).join(", ");
@@ -8566,6 +8596,78 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
       );
     return project;
   }
+  var worktreeKey = (scope, id) => JSON.stringify([scope.directory, scope.root, scope.planning, id]);
+  async function startWorktreeApply({
+    host: host2,
+    client,
+    scope,
+    change,
+    current,
+    pending,
+    changed
+  }) {
+    const key = worktreeKey(scope, change.id);
+    if (pending.has(key)) return;
+    pending.add(key);
+    changed();
+    let dispatched = false;
+    let knownSession = null;
+    try {
+      const project = await inspectWorktreeDestination(host2, scope.directory, change.id);
+      if (!current()) return;
+      const listing = await client.list(scope.directory, scope.root, scope.planning);
+      if (!current()) return;
+      const listed = listing.changes.find((item) => item.id === change.id);
+      if (!listed || listed.totalTasks > 0 && listed.completedTasks === listed.totalTasks)
+        throw new Error("This change is no longer applicable. Refresh before starting Apply.");
+      dispatched = true;
+      const result = await host2.startSession({
+        providerId: "openspec-board",
+        id: change.id,
+        data: { kind: "change", change: change.id },
+        title: `Apply ${change.id}`,
+        url: "https://openspec.dev/docs/quickstart",
+        projectId: project.id,
+        worktree: { kind: "new", name: change.id },
+        navigation: "preserve",
+        text: actionPrompt(change, "primary")
+      });
+      knownSession = result.sessionId;
+      if (!current()) return;
+      const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
+      if (!result.sessionId || result.sent !== "sent") {
+        await host2.toast({
+          kind: "error",
+          persistent: true,
+          message: result.sessionId ? `Session ${result.sessionId} exists, but Apply submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.` : `Apply creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
+        });
+        return;
+      }
+      if (!result.directory || !result.worktree || result.worktree.name !== change.id || result.worktree.directory !== result.directory) {
+        await host2.toast({
+          kind: "error",
+          persistent: true,
+          message: `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
+        });
+        return;
+      }
+      await host2.toast({
+        kind: result.linked === false ? "info" : "success",
+        message: `Apply submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`
+      });
+      if (current()) await host2.openSession(result.sessionId);
+    } catch (caught) {
+      if (!current()) return;
+      await host2.toast({
+        kind: "error",
+        persistent: dispatched,
+        message: knownSession ? `Apply session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : dispatched ? `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
+      });
+    } finally {
+      pending.delete(key);
+      changed();
+    }
+  }
 
   // src/panel/controller.ts
   function mountController(host2, appRoot) {
@@ -8615,7 +8717,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
     let archivePending = false;
     const archiving = /* @__PURE__ */ new Set();
     const worktreePending = /* @__PURE__ */ new Set();
-    const worktreeKey = (scope2, id) => JSON.stringify([scope2.directory, scope2.root, scope2.planning, id]);
+    let detailValidation = null;
     let disposed = false;
     function invalidate() {
       epoch++;
@@ -8876,19 +8978,28 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
           render();
         });
     }
-    async function preparePrompt(change, captured, originatingEpoch, intent, originatingSession = sessionId) {
+    async function preparePrompt(change, captured, originatingEpoch, intent, originatingSession = sessionId, surface = "card") {
       const current = changes.find((item) => item.id === change.id);
-      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || unavailableIds.has(change.id) || !current || current.stage !== change.stage || intent === "verify" && (current.stage !== "complete" || !workflows.has("verify")) || intent === "explore" && current.stage !== "planning")
+      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || unavailableIds.has(change.id) || !current || current.stage !== change.stage)
         return;
+      if (!offersAction(current, workflows, intent)) return;
       if (intent === "worktree") {
-        if (current.stage !== "ready" && current.stage !== "progress") return;
-        await runInWorktree(change, captured, originatingEpoch);
+        await startWorktreeApply({
+          host: host2,
+          client,
+          scope: captured,
+          change,
+          current: () => !disposed && scope === captured && epoch === originatingEpoch && sessionId === originatingSession && !unavailableIds.has(change.id) && changes.some((item) => item.id === change.id && item.stage === change.stage),
+          pending: worktreePending,
+          changed: () => {
+            if (!disposed) render();
+          }
+        });
         return;
       }
       const expectedSession = sessionId;
       const currentContext = () => !disposed && scope === captured && epoch === originatingEpoch && sessionId === expectedSession;
       if (intent === "archive" || intent === "skip-specs") {
-        if (current.stage !== "complete") return;
         await archiveOne(
           change.id,
           captured,
@@ -8898,8 +9009,49 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         );
         return;
       }
-      const text2 = intent === "ff" || intent === "continue" ? planningPrompt(change, intent) : actionPrompt(change, intent === "verify" || intent === "explore" ? intent : "primary");
+      if (intent === "validate") {
+        await validateChange(change.id, captured, currentContext, surface);
+        return;
+      }
+      const text2 = intent === "ff" || intent === "continue" ? planningPrompt(change, intent) : intent === "reconcile" ? reconcilePrompt(change) : intent === "sync" ? syncPrompt(change) : actionPrompt(change, intent === "verify" ? "verify" : "primary");
       await composeChange(change.id, text2, captured, expectedSession, currentContext);
+    }
+    async function validateChange(change, captured, currentContext, surface) {
+      const opening = detailOpening;
+      const shown = () => currentContext() && detailOpening === opening && detailValidation?.opening === opening && selectedChange?.id === change;
+      if (surface === "detail") {
+        if (detailValidation?.opening === opening && detailValidation.change === change && detailValidation.value === "pending")
+          return;
+        detailValidation = { opening, change, value: "pending" };
+        render();
+      }
+      try {
+        const result = await client.validate(captured, change);
+        if (surface === "detail") {
+          if (!shown()) return;
+          detailValidation = { opening, change, value: result };
+          render();
+          return;
+        }
+        if (!currentContext()) return;
+        const issues = result.issues.filter(({ level }) => level !== "INFO");
+        await host2.toast(
+          result.valid && !issues.length ? { kind: "success", message: `${change} is valid.` } : {
+            kind: "error",
+            message: `${change} has ${issues.length} ${issues.length === 1 ? "issue" : "issues"}${issues[0] ? `: ${issues[0].message}` : ""}. Open the change to see every issue.`
+          }
+        );
+      } catch (caught) {
+        if (surface === "detail" && shown()) {
+          detailValidation = null;
+          render();
+        }
+        if (currentContext())
+          await host2.toast({
+            kind: "error",
+            message: caught instanceof HostRequestError || caught instanceof ServiceRequestError ? caught.message : "Could not validate the OpenSpec change."
+          });
+      }
     }
     async function composeChange(change, text2, captured, expectedSession, currentContext, notice = {
       kind: "success",
@@ -8973,83 +9125,10 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         if (!disposed) render();
       }
     }
-    function archiveDiagnostic(output) {
-      try {
-        const issue = JSON.parse(output)?.status?.[0]?.message;
-        if (typeof issue === "string") return issue;
-      } catch {
-      }
-      return output;
-    }
     function reloadAfterArchive() {
       resources.refresh();
       clearBrowse(false);
       loadBoard({ refresh: true, reconcile: true });
-    }
-    async function runInWorktree(change, captured, originatingEpoch) {
-      const key = worktreeKey(captured, change.id);
-      if (worktreePending.has(key)) return;
-      const expectedSession = sessionId;
-      const current = () => !disposed && scope === captured && epoch === originatingEpoch && sessionId === expectedSession && !unavailableIds.has(change.id) && changes.some((item) => item.id === change.id && item.stage === change.stage);
-      worktreePending.add(key);
-      render();
-      let dispatched = false;
-      let knownSession = null;
-      try {
-        const project = await inspectWorktreeDestination(host2, captured.directory, change.id);
-        if (!current()) return;
-        const listing = await client.list(captured.directory, captured.root, captured.planning);
-        if (!current()) return;
-        const listed = listing.changes.find((item) => item.id === change.id);
-        if (!listed || listed.totalTasks > 0 && listed.completedTasks === listed.totalTasks)
-          throw new Error("This change is no longer applicable. Refresh before starting Apply.");
-        dispatched = true;
-        const result = await host2.startSession({
-          providerId: "openspec-board",
-          id: change.id,
-          data: { kind: "change", change: change.id },
-          title: `Apply ${change.id}`,
-          url: "https://openspec.dev/docs/quickstart",
-          projectId: project.id,
-          worktree: { kind: "new", name: change.id },
-          navigation: "preserve",
-          text: actionPrompt(change, "primary")
-        });
-        knownSession = result.sessionId;
-        if (!current()) return;
-        const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
-        if (!result.sessionId || result.sent !== "sent") {
-          await host2.toast({
-            kind: "error",
-            persistent: true,
-            message: result.sessionId ? `Session ${result.sessionId} exists, but Apply submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.` : `Apply creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
-          });
-          return;
-        }
-        if (!result.directory || !result.worktree || result.worktree.name !== change.id || result.worktree.directory !== result.directory) {
-          await host2.toast({
-            kind: "error",
-            persistent: true,
-            message: `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
-          });
-          return;
-        }
-        await host2.toast({
-          kind: result.linked === false ? "info" : "success",
-          message: `Apply submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`
-        });
-        if (current()) await host2.openSession(result.sessionId);
-      } catch (caught) {
-        if (!current()) return;
-        await host2.toast({
-          kind: "error",
-          persistent: dispatched,
-          message: knownSession ? `Apply session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : dispatched ? `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
-        });
-      } finally {
-        worktreePending.delete(key);
-        if (!disposed) render();
-      }
     }
     function applyContentError(state, captured, change) {
       if (!(state?.error instanceof ServiceRequestError)) return false;
@@ -9464,9 +9543,6 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
       retryTasks: () => readTasks(true),
       retryDocument: (artifact, selector) => {
         void readFile(artifact, selector, true);
-      },
-      action: (intent) => {
-        if (selectedChange) void preparePrompt(selectedChange, scope, epoch, intent);
       }
     });
     function openDocumentLink(url) {
@@ -9563,6 +9639,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
           pending: !!captured && (selectedChange.stage === "complete" ? loading || archivePending || archiving.has(worktreeKey(captured, selectedChange.id)) : worktreePending.has(worktreeKey(captured, selectedChange.id))),
           loading,
           refreshError: errorMessage ?? failures.find((item) => item.id === selectedChange?.id)?.error ?? null,
+          validation: detailValidation?.opening === detailOpening && detailValidation.change === selectedChange.id ? detailValidation.value : null,
           primaryAction: (intent) => {
             if (detailChange)
               void preparePrompt(
@@ -9570,7 +9647,8 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
                 captured,
                 originatingEpoch,
                 intent,
-                originatingSession
+                originatingSession,
+                "detail"
               );
           }
         } : null

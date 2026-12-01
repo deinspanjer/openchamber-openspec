@@ -1975,6 +1975,11 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // node_modules/@openchamber/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
+  var clearNode = (node) => {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  };
   var ensureStyle = (css) => {
     const existing = document.getElementById(STYLE_ID);
     if (existing instanceof HTMLStyleElement) {
@@ -2013,6 +2018,18 @@ ${GUEST_UI_LOOK_CSS}`;
     } else if (node.getAttribute(name) !== value) {
       node.setAttribute(name, value);
     }
+  };
+  var onOutsideClick = (node, handler) => {
+    const listener = (event) => {
+      if (event.target instanceof Node && node.contains(event.target)) {
+        return;
+      }
+      handler();
+    };
+    document.addEventListener("pointerdown", listener, true);
+    return () => {
+      document.removeEventListener("pointerdown", listener, true);
+    };
   };
 
   // node_modules/@openchamber/sdk/dist/ui/button.js
@@ -2145,6 +2162,226 @@ ${GUEST_UI_LOOK_CSS}`;
         input.removeEventListener("input", onInput);
         input.removeEventListener("keydown", onKeyDown);
         clear.removeEventListener("click", clearValue);
+        wrap.remove();
+      }
+    };
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/navigation.js
+  var navigationKey = (event, axis = "vertical") => {
+    const [next, previous] = axis === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
+    if (event.key === next || event.ctrlKey && event.key.toLowerCase() === "n")
+      return "next";
+    if (event.key === previous || event.ctrlKey && event.key.toLowerCase() === "p")
+      return "previous";
+    if (event.key === "Home")
+      return "first";
+    if (event.key === "End")
+      return "last";
+    return null;
+  };
+  var moveListSelection = (items, currentId, key2) => {
+    const enabled = items.filter((item) => !item.disabled);
+    if (enabled.length === 0) {
+      return null;
+    }
+    const first = enabled[0];
+    const last = enabled[enabled.length - 1];
+    if (key2 === "first" || !first || !last) {
+      return first?.id ?? null;
+    }
+    if (key2 === "last") {
+      return last.id;
+    }
+    const index = enabled.findIndex((item) => item.id === currentId);
+    if (index === -1) {
+      return key2 === "next" ? first.id : last.id;
+    }
+    const target = enabled[Math.min(enabled.length - 1, Math.max(0, index + (key2 === "next" ? 1 : -1)))];
+    return target?.id ?? null;
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/option.js
+  var optionId = (uid, id) => `${uid}-${id ?? ""}`;
+  var createOption = (uid, role, spec, on) => {
+    const node = button("oc-sdk-option");
+    node.id = optionId(uid, spec.id);
+    node.setAttribute("role", role);
+    node.tabIndex = -1;
+    node.disabled = Boolean(spec.disabled);
+    if (role === "option") {
+      node.setAttribute("aria-selected", spec.selected ? "true" : "false");
+    }
+    node.dataset.destructive = spec.destructive ? "true" : "false";
+    const label = el("span", "oc-sdk-option-label");
+    label.textContent = spec.label;
+    node.append(label);
+    if (spec.hint) {
+      const hint = el("span", "oc-sdk-option-hint");
+      hint.textContent = spec.hint;
+      node.append(hint);
+    }
+    if (role === "option") {
+      node.dataset.mark = "check";
+      const check = el("span", "oc-sdk-option-check");
+      check.append(icon("check", 14));
+      node.append(check);
+    }
+    node.addEventListener("pointerenter", on.hover);
+    node.addEventListener("click", on.pick);
+    return node;
+  };
+  var highlightOption = (container, focusOwner, uid, id) => {
+    const target = optionId(uid, id);
+    for (const child of Array.from(container.children)) {
+      if (child instanceof HTMLElement && child.classList.contains("oc-sdk-option")) {
+        child.dataset.active = child.id === target ? "true" : "false";
+      }
+    }
+    setAttr(focusOwner, "aria-activedescendant", id ? target : null);
+    container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/popup.js
+  var placePopup = (popup, trigger) => {
+    const rect = trigger.getBoundingClientRect();
+    popup.style.minWidth = `${Math.round(rect.width)}px`;
+    popup.style.left = `${Math.round(rect.left)}px`;
+    popup.style.top = `${Math.round(rect.bottom + 4)}px`;
+    const height = popup.offsetHeight;
+    const roomBelow = window.innerHeight - rect.bottom - 8;
+    if (height > roomBelow && rect.top - 8 > roomBelow) {
+      popup.style.top = `${Math.max(8, Math.round(rect.top - 4 - height))}px`;
+    }
+    const overflow = rect.left + popup.offsetWidth - window.innerWidth + 8;
+    if (overflow > 0) {
+      popup.style.left = `${Math.max(8, Math.round(rect.left - overflow))}px`;
+    }
+  };
+  var openPopup = (host2, trigger, popup, close) => {
+    host2.append(popup);
+    placePopup(popup, trigger);
+    const stopOutside = onOutsideClick(host2, close);
+    const onResize = () => {
+      close();
+    };
+    const onScroll = (event) => {
+      if (event.target instanceof Node && popup.contains(event.target)) {
+        return;
+      }
+      close();
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      stopOutside();
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
+      popup.remove();
+    };
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/menu.js
+  var actions = (items) => items.filter((item) => !("separator" in item));
+  var menuCount = 0;
+  var mountMenu = (root2, initial) => {
+    ensureStyle(UI_CSS);
+    let props = initial;
+    const uid = `oc-sdk-menu-${menuCount += 1}`;
+    const wrap = el("div", "oc-sdk oc-sdk-menu");
+    root2.append(wrap);
+    const popup = el("div", "oc-sdk oc-sdk-popup");
+    popup.setAttribute("role", "menu");
+    popup.tabIndex = -1;
+    let closePopup = null;
+    let activeId = null;
+    const trigger = mountButton(wrap, {
+      label: props.label,
+      variant: props.variant,
+      size: props.size,
+      onClick: () => {
+        if (closePopup)
+          close();
+        else
+          open();
+      }
+    });
+    const triggerNode = wrap.querySelector("button");
+    triggerNode?.setAttribute("aria-haspopup", "menu");
+    const setActive = (id) => {
+      activeId = id;
+      highlightOption(popup, popup, uid, id);
+    };
+    const paintItems = () => {
+      clearNode(popup);
+      for (const item of props.items) {
+        if ("separator" in item) {
+          const line = el("div", "oc-sdk-separator");
+          line.dataset.labeled = "false";
+          popup.append(line);
+          continue;
+        }
+        popup.append(createOption(uid, "menuitem", item, {
+          hover: () => setActive(item.id),
+          pick: () => pick(item.id)
+        }));
+      }
+      setActive(actions(props.items).some((item) => item.id === activeId) ? activeId : null);
+    };
+    const close = () => {
+      const dispose = closePopup;
+      closePopup = null;
+      dispose?.();
+      activeId = null;
+      triggerNode?.setAttribute("aria-expanded", "false");
+    };
+    const open = () => {
+      if (closePopup || !triggerNode) {
+        return;
+      }
+      paintItems();
+      closePopup = openPopup(wrap, triggerNode, popup, close);
+      triggerNode.setAttribute("aria-expanded", "true");
+      popup.focus();
+    };
+    const pick = (id) => {
+      close();
+      triggerNode?.focus();
+      props.onSelect(id);
+    };
+    const onPopupKey = (event) => {
+      const step = navigationKey(event);
+      if (step) {
+        event.preventDefault();
+        setActive(moveListSelection(actions(props.items), activeId, step));
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        if (activeId)
+          pick(activeId);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        triggerNode?.focus();
+      }
+    };
+    const onFocusOut = (event) => {
+      if (closePopup && !(event.relatedTarget instanceof Node && wrap.contains(event.relatedTarget)))
+        close();
+    };
+    popup.addEventListener("keydown", onPopupKey);
+    wrap.addEventListener("focusout", onFocusOut);
+    return {
+      update: (next) => {
+        props = { ...props, ...next };
+        trigger.update({ label: props.label, variant: props.variant, size: props.size });
+        if (closePopup)
+          paintItems();
+      },
+      dispose: () => {
+        close();
+        popup.removeEventListener("keydown", onPopupKey);
+        wrap.removeEventListener("focusout", onFocusOut);
+        trigger.dispose();
         wrap.remove();
       }
     };
@@ -3048,10 +3285,6 @@ ${GUEST_UI_LOOK_CSS}`;
     const target = `OpenSpec change "${change.id}"`;
     const goal = change.goal?.trim() ? `
 Goal: ${change.goal}` : "";
-    if (intent === "explore")
-      return `Use your skill tool to load and invoke the openspec-explore skill for ${target}.${goal}
-
-Investigate the purpose, relevant code, options and trade-offs for ${target}. Discuss findings without file changes or implementation.`;
     if (change.stage === "planning")
       return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
 
@@ -3067,10 +3300,26 @@ Complete all remaining tasks in ${target}, then verify the implementation agains
       return `Use your skill tool to load and invoke the openspec-verify-change skill for ${target}.`;
     throw new Error("Complete changes are archived through the service.");
   }
+  function reconcilePrompt(change) {
+    const target = `OpenSpec change "${change.id}"`;
+    const goal = change.goal?.trim() ? `
+Goal: ${change.goal}` : "";
+    return `Use your skill tool to load and invoke the openspec-update-change skill for ${target}.${goal}
+
+Compare ${target}'s delta specs with the current main specs they modify; other changes may have synced or archived since it was written. Keep edits from the main specs that are compatible with this change, ask me about any conflicting intent, and revise this change's artefacts, including design and tasks where affected. Leave the main specs and code unchanged.`;
+  }
   function syncPrompt(change) {
     return `Use your skill tool to load and invoke the openspec-sync-specs skill for OpenSpec change "${change.id}".
 
 Report what you synced without archiving the change.`;
+  }
+  function archiveDiagnostic(output) {
+    try {
+      const issue = JSON.parse(output)?.status?.[0]?.message;
+      if (typeof issue === "string") return issue;
+    } catch {
+    }
+    return output;
   }
   function archiveFallbackPrompt(failures) {
     const names2 = failures.map(({ change }) => `"${change}"`).join(", ");
@@ -3127,11 +3376,94 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
   function planningWorkflow(set) {
     return set.has("ff") ? "ff" : set.has("continue") ? "continue" : "propose";
   }
-  function cardChips(change, set) {
+  function primaryWorkflow(stage, set) {
+    return stage === "planning" ? planningWorkflow(set) : stage === "complete" ? "archive" : "apply";
+  }
+  var menuLabels = {
+    worktree: "apply in new worktree",
+    validate: "validate",
+    reconcile: "reconcile with main specs",
+    "skip-specs": "archive without sync",
+    sync: "sync only",
+    verify: "verify"
+  };
+  function hasDeltaSpecs(change) {
+    return !change.artifacts.some(({ id, status }) => id === "specs" && status !== "done");
+  }
+  function stageActions(change, set) {
+    const specs = hasDeltaSpecs(change);
+    const primary2 = primaryWorkflow(change.stage, set);
+    const items = change.stage === "planning" ? [specs && "validate"] : change.stage === "complete" ? ["skip-specs", specs && "sync", specs && "validate", set.has("verify") && "verify"] : ["worktree", specs && "validate", specs && set.has("update") && "reconcile"];
+    return { primary: primary2, items: items.filter((item) => item !== false) };
+  }
+  function offersAction(change, set, intent) {
+    const { primary: primary2, items } = stageActions(change, set);
+    return intent === primary2 || items.some((item) => item === intent) || change.stage === "planning" && (intent === "ff" || intent === "continue" || intent === "propose");
+  }
+
+  // src/panel/primary-action.ts
+  function mountPrimaryAction(root2, size = "sm") {
+    const wrapper = document.createElement("span");
+    wrapper.className = "primary-action";
+    const buttonRoot = document.createElement("span");
+    const menuRoot = document.createElement("span");
+    buttonRoot.className = "primary-action-button";
+    menuRoot.className = "primary-action-menu";
+    wrapper.append(buttonRoot, menuRoot);
+    root2.append(wrapper);
+    let state = null;
+    let opened = null;
+    const blocked = (current, id) => current.disabled || current.stage === "complete" && !!current.pending || id === "worktree" && !!current.pending;
+    const button2 = mountButton(buttonRoot, {
+      label: "",
+      size,
+      onClick: () => {
+        if (state) state.action(state.workflow);
+      }
+    });
+    const menu = mountMenu(menuRoot, {
+      label: "\u2304",
+      size,
+      variant: "default",
+      items: [],
+      onSelect: (id) => {
+        const captured = opened;
+        opened = null;
+        const item = id;
+        if (!captured || !state || captured.id !== state.id || captured.stage !== state.stage || captured.items.join() !== state.items.join() || !state.items.includes(item) || blocked(state, item))
+          return;
+        captured.action(item);
+      }
+    });
+    const trigger = menuRoot.querySelector("button");
+    const capture = () => {
+      if (trigger.getAttribute("aria-expanded") !== "true") opened = state;
+    };
+    trigger.addEventListener("click", capture, true);
     return {
-      primary: change.stage === "planning" ? planningWorkflow(set) : change.stage === "complete" ? "archive" : "apply",
-      secondary: change.stage === "planning" ? "explore" : change.stage === "complete" && set.has("verify") ? "verify" : null,
-      sync: !change.artifacts.some(({ id, status }) => id === "specs" && status === "skipped")
+      element: wrapper,
+      update(next) {
+        state = next;
+        const split = next.items.length > 0;
+        menuRoot.hidden = !split;
+        wrapper.classList.toggle("split-action", split);
+        button2.update({
+          label: next.workflow,
+          disabled: next.disabled || next.stage === "complete" && !!next.pending
+        });
+        menu.update({
+          items: next.items.map((id) => ({ id, label: menuLabels[id], disabled: blocked(next, id) }))
+        });
+        trigger.setAttribute("aria-label", `More ${next.workflow} actions`);
+        trigger.disabled = next.disabled;
+      },
+      dispose() {
+        trigger.removeEventListener("click", capture, true);
+        menu.dispose();
+        button2.dispose();
+        wrapper.remove();
+        opened = state = null;
+      }
     };
   }
 
@@ -3289,6 +3621,108 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
     );
   }
 
+  // src/panel/worktree.ts
+  async function inspectWorktreeDestination(host2, directory2, name) {
+    const project = await findProject(host2, directory2);
+    if (!project)
+      throw new Error(
+        "Cannot identify the originating registered project. No worktree was requested."
+      );
+    const [trees, sessions2] = await Promise.all([
+      ready(
+        () => host2.listWorktrees(project.id),
+        (listener) => host2.onWorktrees(project.id, listener)
+      ),
+      ready(
+        () => host2.listSessions(project.id),
+        (listener) => host2.onSessions(project.id, listener)
+      )
+    ]);
+    if (sessions2.coverage.some((item) => item.state !== "ready"))
+      throw new Error("Session inspection is incomplete. Inspect the project before trying again.");
+    const collision = trees.worktrees.find((tree) => tree.name === name || tree.branch === name);
+    const session = sessions2.sessions.find(
+      (session2) => session2.worktree?.name === name || session2.items.some((item) => item.id === name)
+    );
+    if (collision || session)
+      throw new Error(
+        `Worktree or session for ${name} already exists${collision ? ` at ${collision.directory}` : ` (session ${session.id})`}. Inspect it instead of creating another worktree.`
+      );
+    return project;
+  }
+  var worktreeKey = (scope, id) => JSON.stringify([scope.directory, scope.root, scope.planning, id]);
+  async function startWorktreeApply({
+    host: host2,
+    client: client2,
+    scope,
+    change,
+    current,
+    pending,
+    changed
+  }) {
+    const key2 = worktreeKey(scope, change.id);
+    if (pending.has(key2)) return;
+    pending.add(key2);
+    changed();
+    let dispatched = false;
+    let knownSession = null;
+    try {
+      const project = await inspectWorktreeDestination(host2, scope.directory, change.id);
+      if (!current()) return;
+      const listing = await client2.list(scope.directory, scope.root, scope.planning);
+      if (!current()) return;
+      const listed = listing.changes.find((item) => item.id === change.id);
+      if (!listed || listed.totalTasks > 0 && listed.completedTasks === listed.totalTasks)
+        throw new Error("This change is no longer applicable. Refresh before starting Apply.");
+      dispatched = true;
+      const result = await host2.startSession({
+        providerId: "openspec-board",
+        id: change.id,
+        data: { kind: "change", change: change.id },
+        title: `Apply ${change.id}`,
+        url: "https://openspec.dev/docs/quickstart",
+        projectId: project.id,
+        worktree: { kind: "new", name: change.id },
+        navigation: "preserve",
+        text: actionPrompt(change, "primary")
+      });
+      knownSession = result.sessionId;
+      if (!current()) return;
+      const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
+      if (!result.sessionId || result.sent !== "sent") {
+        await host2.toast({
+          kind: "error",
+          persistent: true,
+          message: result.sessionId ? `Session ${result.sessionId} exists, but Apply submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.` : `Apply creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
+        });
+        return;
+      }
+      if (!result.directory || !result.worktree || result.worktree.name !== change.id || result.worktree.directory !== result.directory) {
+        await host2.toast({
+          kind: "error",
+          persistent: true,
+          message: `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
+        });
+        return;
+      }
+      await host2.toast({
+        kind: result.linked === false ? "info" : "success",
+        message: `Apply submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`
+      });
+      if (current()) await host2.openSession(result.sessionId);
+    } catch (caught) {
+      if (!current()) return;
+      await host2.toast({
+        kind: "error",
+        persistent: dispatched,
+        message: knownSession ? `Apply session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : dispatched ? `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
+      });
+    } finally {
+      pending.delete(key2);
+      changed();
+    }
+  }
+
   // src/status.ts
   var archiveLabel = "Archived \xB7 not landed";
   var isValidationIssue = ({ level }) => level !== "INFO";
@@ -3314,6 +3748,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
   var refreshWorkflows = false;
   var contextRead;
   var validNames = { has: isChangeName };
+  var worktreePending = /* @__PURE__ */ new Set();
   var selection2 = null;
   var hasDeviceStorage = false;
   var hasPopovers = false;
@@ -3715,25 +4150,47 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
     disclosure.append(summary, taskList);
     let taskKey = null;
     let taskRows = /* @__PURE__ */ new Map();
-    const actions = document.createElement("div");
-    actions.className = "card-actions";
+    const actions2 = document.createElement("div");
+    actions2.className = "card-actions";
     let scope = null;
-    let chips = null;
     let archivePending = false;
-    async function archiveChange(target, changeId) {
+    let validating = false;
+    let disposedCard = false;
+    let validationData = null;
+    const action = mountPrimaryAction(actions2, "xs");
+    const offFit = fitMenuInFrame(action.element);
+    function syncAction() {
+      if (!change || !workflows) return;
+      const { primary: primary2, items } = stageActions(change, workflows);
+      action.update({
+        id: change.id,
+        stage: change.stage,
+        workflow: primary2,
+        items,
+        disabled: false,
+        pending: change.stage === "complete" ? archivePending : !!scope && worktreePending.has(worktreeKey(scope, change.id)),
+        action: run
+      });
+    }
+    async function archiveChange(target, changeId, skipSpecs) {
       if (archivePending) return;
       const current = captureContext();
       const capturedSession = sessionId;
       archivePending = true;
-      primary2.update({ disabled: true });
+      syncAction();
       try {
-        const result = await client.archive(target, changeId);
+        const result = await client.archive(target, changeId, { skipSpecs });
         if (!current()) return;
         if (result.outcome === "archived") {
           read();
           await host.toast({
             kind: result.warnings.length ? "info" : "success",
             message: result.warnings.length ? `Archived ${changeId} with warnings: ${result.warnings.join("; ")}` : `Archived ${changeId}.`
+          });
+        } else if (skipSpecs) {
+          await host.toast({
+            kind: "error",
+            message: `Couldn't confirm archive of ${changeId} without sync: ${archiveDiagnostic(result.output)}`
           });
         } else {
           await preparePrompt(
@@ -3756,74 +4213,63 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         );
       } finally {
         archivePending = false;
-        if (current()) primary2.update({ disabled: false });
+        if (current()) syncAction();
       }
     }
-    const primary2 = mountButton(actions, {
-      label: "",
-      size: "xs",
-      onClick: () => {
-        if (!change || !chips) return;
-        if (chips.primary === "archive") {
-          if (scope) void archiveChange(scope, change.id);
-          return;
-        }
-        const text = chips.primary === "ff" || chips.primary === "continue" ? planningPrompt(change, chips.primary) : actionPrompt(change, "primary");
-        void preparePrompt(change.id, text, captureContext());
+    function validate() {
+      if (!change || !scope || validating) return;
+      const captured = captureContext();
+      const current = () => captured() && !disposedCard && change !== null;
+      const plan = scope;
+      validating = true;
+      void client.validate(plan, id).then(async (result) => {
+        await frameSettled;
+        if (!current()) return;
+        validationData = validationFlyout(id, result);
+        validationAnchor.update();
+        validationAnchor.open();
+        if (!validationAnchor.isOpen()) validationAnchor.reset();
+      }).catch(
+        (caught) => showError(current, caught, "Could not validate the OpenSpec change.")
+      ).finally(() => {
+        validating = false;
+      });
+    }
+    function run(intent) {
+      const target = change;
+      if (!target || !scope || !workflows) return;
+      if (!offersAction(target, workflows, intent)) return;
+      if (intent === "archive" || intent === "skip-specs") {
+        void archiveChange(scope, target.id, intent === "skip-specs");
+        return;
       }
-    });
-    const secondaryRoot = document.createElement("span");
-    const syncRoot = document.createElement("span");
-    actions.append(secondaryRoot, syncRoot);
-    const secondary2 = mountButton(secondaryRoot, {
-      label: "",
-      size: "xs",
-      variant: "secondary",
-      onClick: () => {
-        if (change && chips?.secondary)
-          void preparePrompt(change.id, actionPrompt(change, chips.secondary), captureContext());
+      if (intent === "validate") {
+        validate();
+        return;
       }
-    });
-    const sync = mountButton(syncRoot, {
-      label: "sync",
-      size: "xs",
-      variant: "secondary",
-      onClick: () => {
-        if (change) void preparePrompt(change.id, syncPrompt(change), captureContext());
+      if (intent === "worktree") {
+        const captured = captureContext();
+        const stage = target.stage;
+        void startWorktreeApply({
+          host,
+          client,
+          scope,
+          change: target,
+          current: () => captured() && !disposedCard && change?.id === id && change.stage === stage,
+          pending: worktreePending,
+          changed: () => {
+            if (!disposedCard) syncAction();
+          }
+        });
+        return;
       }
-    });
+      const text = intent === "ff" || intent === "continue" ? planningPrompt(target, intent) : intent === "reconcile" ? reconcilePrompt(target) : intent === "sync" ? syncPrompt(target) : actionPrompt(target, intent === "verify" ? "verify" : "primary");
+      void preparePrompt(target.id, text, captureContext());
+    }
     const validationInline = document.createElement("div");
     validationInline.hidden = true;
-    const validateRoot = document.createElement("span");
-    actions.append(validateRoot);
-    let validationData = null;
-    let validating = false;
-    let disposedCard = false;
-    const validate = mountButton(validateRoot, {
-      label: "validate",
-      size: "xs",
-      variant: "secondary",
-      onClick: () => {
-        if (!change || !scope || validating) return;
-        const captured = captureContext();
-        const current = () => captured() && !disposedCard && change !== null;
-        const plan = scope;
-        validating = true;
-        void client.validate(plan, id).then((result) => {
-          if (!current()) return;
-          validationData = validationFlyout(id, result);
-          validationAnchor.update();
-          validationAnchor.open();
-          if (!validationAnchor.isOpen()) validationAnchor.reset();
-        }).catch(
-          (caught) => showError(current, caught, "Could not validate the OpenSpec change.")
-        ).finally(() => {
-          validating = false;
-        });
-      }
-    });
     const validationAnchor = mountFlyout(
-      validateRoot.querySelector("button"),
+      action.element,
       validationInline,
       () => validationData,
       () => {
@@ -3832,7 +4278,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
     );
     const details = document.createElement("div");
     details.className = "section-content";
-    details.append(disclosure, currentTask.inline, actions, validationInline);
+    details.append(disclosure, currentTask.inline, actions2, validationInline);
     const cachedStage = document.createElement("p");
     cachedStage.className = "note";
     const cachedTask = document.createElement("p");
@@ -3897,11 +4343,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         }
         change = card.change;
         nameAnchor.update();
-        chips = cardChips(change, workflows);
-        primary2.update({ label: chips.primary, disabled: archivePending });
-        secondary2.update({ label: chips.secondary ?? "" });
-        secondaryRoot.hidden = chips.secondary === null;
-        syncRoot.hidden = !chips.sync;
+        syncAction();
         updateProgress(change);
         const next = card.tasks.find((task) => !task.done) ?? card.tasks.at(-1) ?? null;
         const nextKey = next?.id ?? null;
@@ -3941,7 +4383,8 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         validationAnchor.dispose();
         currentTask.dispose();
         for (const { title: title2 } of taskRows.values()) title2.dispose();
-        for (const handle of [primary2, secondary2, sync, validate, retry]) handle.dispose();
+        offFit();
+        for (const handle of [action, retry]) handle.dispose();
         element.remove();
       }
     };
@@ -4097,7 +4540,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
     row.className = "card-actions";
     container.append(row);
     const { session, current, seed, afterAction, afterUntrack } = context;
-    const actions = data.kind === "change" ? (data.offerContinue ? ["continue", "update"] : ["update"]).map(
+    const actions2 = data.kind === "change" ? (data.offerContinue ? ["continue", "update"] : ["update"]).map(
       (intent) => mountButton(row, {
         label: intent,
         variant: "secondary",
@@ -4115,7 +4558,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         }
       })
     ) : [];
-    actions.push(
+    actions2.push(
       mountButton(row, {
         label: "Open in board",
         variant: "secondary",
@@ -4136,17 +4579,17 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         onClick: () => void untrackChange(session, data.name, current, seed, afterUntrack)
       });
       container.lastElementChild.classList.add("status-link", "untrack-link");
-      actions.push(button2);
+      actions2.push(button2);
     }
-    return actions;
+    return actions2;
   }
   function mountFlyout(button2, inline, getData, onReset) {
     let anchor;
     let openedId = null;
-    let actions;
+    let actions2;
     function closeInline() {
-      actions?.forEach((action) => action.dispose());
-      actions = void 0;
+      actions2?.forEach((action) => action.dispose());
+      actions2 = void 0;
       inline.hidden = true;
       if (!anchor) button2.setAttribute("aria-expanded", "false");
     }
@@ -4158,7 +4601,7 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
           button2.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
       } else {
         inline.hidden = false;
-        actions = renderFlyout(inline, data, {
+        actions2 = renderFlyout(inline, data, {
           session: sessionId,
           current: captureContext(),
           seed: seedTrackedChanges,
@@ -4233,6 +4676,66 @@ Revise ${target}'s existing planning artefacts as I describe and keep them consi
         if (onReset) button2.removeEventListener("click", reset, true);
         else button2.removeEventListener("click", onClick);
       }
+    };
+  }
+  var frameSettled = Promise.resolve();
+  function fitMenuInFrame(wrapper) {
+    const trigger = wrapper.querySelector(".primary-action-menu button");
+    let reopening = false;
+    let cancel;
+    const release = () => {
+      cancel?.();
+      cancel = void 0;
+      if (!panelRoot.style.minHeight) return;
+      panelRoot.style.minHeight = "";
+      frameSettled = new Promise((resolve) => {
+        const done = () => {
+          removeEventListener("resize", done);
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(done, 500);
+        addEventListener("resize", done);
+      });
+    };
+    const observer = new MutationObserver(() => {
+      if (trigger.getAttribute("aria-expanded") !== "true") {
+        if (!reopening) release();
+        return;
+      }
+      if (reopening) {
+        reopening = false;
+        return;
+      }
+      const popup = wrapper.querySelector('[role="menu"]');
+      if (!popup) return;
+      const rect = popup.getBoundingClientRect();
+      if (rect.top >= 0 && rect.bottom <= innerHeight) return;
+      const needed = Math.ceil(trigger.getBoundingClientRect().bottom + 4 + rect.height + 8);
+      reopening = true;
+      trigger.click();
+      panelRoot.style.minHeight = `${needed}px`;
+      const reopen = () => {
+        cancel?.();
+        cancel = void 0;
+        if (wrapper.isConnected && !trigger.disabled) trigger.click();
+        else reopening = false;
+      };
+      const onResize = () => {
+        if (innerHeight >= needed) reopen();
+      };
+      const timer = setTimeout(reopen, 500);
+      addEventListener("resize", onResize);
+      cancel = () => {
+        clearTimeout(timer);
+        removeEventListener("resize", onResize);
+      };
+    });
+    observer.observe(trigger, { attributes: true, attributeFilter: ["aria-expanded"] });
+    return () => {
+      observer.disconnect();
+      if (trigger.getAttribute("aria-expanded") === "true" || reopening) release();
+      reopening = false;
     };
   }
   function note(text, role) {
