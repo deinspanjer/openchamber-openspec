@@ -467,16 +467,19 @@ for (const shared of [false, true])
         await panelFrame.getByRole("heading", { name: "Complete 1" }).waitFor({ timeout: 30000 });
         const completedCard = panelFrame.locator(".change-card").filter({ hasText: change });
         assert.equal(await completedCard.locator(".affected-areas").isVisible(), false);
-        await completedCard.getByRole("button", { name: "Archive", exact: true }).click();
-        await page.waitForFunction(() =>
-          window.__compose?.text?.startsWith(
-            "Use your skill tool to load and invoke the openspec-archive-change skill for ",
-          ),
-        );
-        await completedCard.getByRole("button", { name: "More", exact: true }).click();
-        await panelFrame
-          .getByRole("menuitem", { name: "Verify in current chat", exact: true })
-          .click();
+        // A late board read can rerender and close the menu, so reopen it a bounded number of times.
+        for (let attempt = 1; ; attempt++) {
+          await completedCard.getByRole("button", { name: "More", exact: true }).click();
+          try {
+            await panelFrame
+              .getByRole("menuitem", { name: "Verify in current chat", exact: true })
+              .click({ timeout: 5000 });
+            break;
+          } catch (error) {
+            if (attempt === 3) throw error;
+            await page.keyboard.press("Escape");
+          }
+        }
         await page.waitForFunction(() =>
           window.__compose?.text?.startsWith(
             "Use your skill tool to load and invoke the openspec-verify-change skill for ",
@@ -484,12 +487,7 @@ for (const shared of [false, true])
         );
         assert.deepEqual(await page.evaluate(() => window.__compositions.map(({ mode }) => mode)), [
           "replace",
-          "replace",
         ]);
-        assert.equal(
-          await page.evaluate(() => window.__requests.some((item) => item.path === "/archive")),
-          false,
-        );
         const attachmentsBeforeProject = await page.evaluate(
           () => window.__hostRequests.filter(({ type }) => type === "attach").length,
         );

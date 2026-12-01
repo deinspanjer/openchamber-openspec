@@ -49,8 +49,10 @@
   service bridge, never direct CLI execution or browser HTTP. `src/panel/controller.ts` owns
   context, selection, read scheduling, and workflow actions; `src/panel/resources.ts` retains reads
   scoped by directory/root/planning target/change.
-- Current-chat workflow actions prepare unsent drafts. **Run in new worktree** and confirmed
-  **archive all** create sessions and submit their prompts through the SDK.
+- Current-chat workflow actions prepare unsent drafts, except **Archive** and **Archive without
+  sync**, which archive through the service's `/archive` route and prepare a draft only when the
+  archive is not confirmed. **New chat**, **New worktree**, and confirmed **Archive all** with
+  failed archives create sessions and submit their prompts through the SDK.
 - Views own mounted DOM and SDK UI handles. Dispose their handles; theme changes and ordinary
   refreshes must not replace the search or detail shells and lose focus, caret, or scroll position.
 - `src/contracts.ts` validates the private protocol; `src/model.ts` derives stages. `src/service.ts`
@@ -65,8 +67,8 @@
 
 ## Behaviour constraints
 
-- Load the board only on initial/context loads, explicit Refresh, and after the panel's own create
-  or delete. Do not add polling, visibility revalidation, TTL, or board-wide document prefetch.
+- Load the board only on initial/context loads, explicit Refresh, and after the panel's own
+  create, delete or archive. Do not add polling, visibility revalidation, TTL, or board-wide document prefetch.
 - Retained reads do not authorise writes or recovery. Reconcile uncertain writes with a fresh
   listing in the original context; do not retry the mutation automatically.
 - Deletion checks the active parent and target after its final CLI context check. These checks and

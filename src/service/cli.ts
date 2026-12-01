@@ -4,6 +4,8 @@ const COMMAND_TIMEOUT_MS = 15_000;
 const STDOUT_BYTES = 1024 * 1024;
 const STDERR_BYTES = 64 * 1024;
 const TERMINATION_GRACE_MS = 500;
+/** Time to keep after a command's budget so a timed-out CLI can stop and the service respond. */
+export const CLI_SHUTDOWN_RESERVE_MS = 2 * TERMINATION_GRACE_MS + 50;
 export const MAX_RESPONSE_BYTES = 240_000;
 
 export type Json = Record<string, unknown>;

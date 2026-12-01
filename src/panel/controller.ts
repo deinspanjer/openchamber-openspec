@@ -16,14 +16,14 @@ import { mountDetailView, taskArtifact } from "./detail-view.js";
 import { mountCreateDialog } from "./create-dialog.js";
 import { mountDeleteDialog } from "./delete-dialog.js";
 import { mountArchiveDialog } from "./archive-dialog.js";
-import { archiveAllPrompt } from "./archive-prompt.js";
+import { archiveSequentially } from "./archive-all.js";
+import { archiveFailureReason, archiveFallbackPrompt, toastText } from "./archive-prompt.js";
 import { inspectChatDestination, inspectWorktreeDestination } from "./worktree.js";
 import { createCollapse, identityHash } from "./collapse.js";
 import { actionPrompt, changeItem, projectPrompt } from "./prompts.js";
 import {
   workflows,
   type Workflow,
-  type WorkflowIntent,
   type Destination,
   type ProjectAction,
   type ProjectWorkflow,
@@ -34,6 +34,7 @@ import type { MetadataField } from "./metadata-view.js";
 import { mountSettings } from "./settings-view.js";
 import { mountSetupDialog } from "./setup-dialog.js";
 import { createNotifier } from "./presentation.js";
+import type { PrimaryIntent } from "./primary-action.js";
 
 export { changeItem } from "./prompts.js";
 
@@ -539,12 +540,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     change: DerivedChange,
     captured: Scope | null,
     originatingEpoch: number,
-    intent: WorkflowIntent,
+    intent: PrimaryIntent,
     originatingSession: string | null = sessionId,
     originatingSessionGeneration = sessionGeneration,
   ) {
     const current = changes.find((item) => item.id === change.id);
-    const [workflow, destination] = intent.split(":") as [Workflow, Destination];
+    const [workflow, destination] = intent.split(":") as [Workflow, Destination | "skip-specs"];
     if (
       !captured ||
       scope !== captured ||
@@ -557,6 +558,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       !workflows[current.stage].includes(workflow)
     )
       return;
+    if (destination === "skip-specs" || (workflow === "archive" && destination === "current")) {
+      await archiveChange(current, captured, originatingEpoch, destination === "skip-specs");
+      return;
+    }
     if (destination !== "current") {
       await runWorkflow(
         { kind: "change", change: current, workflow },
@@ -587,6 +592,99 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           ? caught.message
           : "The workflow prompt could not be prepared.",
       );
+    }
+  }
+
+  /**
+   * Archives one change through the CLI from a card or the detail. A result that does not confirm
+   * the archive becomes an unsent fallback prompt, except for the explicit skip-sync variant.
+   */
+  async function archiveChange(
+    change: DerivedChange,
+    captured: Scope,
+    originatingEpoch: number,
+    skipSpecs: boolean,
+  ) {
+    const key = worktreeKey(captured, change.id);
+    if (worktreePending.has(key)) return;
+    const expectedSession = sessionId;
+    const expectedSessionGeneration = sessionGeneration;
+    const current = () =>
+      !disposed &&
+      scope === captured &&
+      epoch === originatingEpoch &&
+      sessionId === expectedSession &&
+      sessionGeneration === expectedSessionGeneration;
+    worktreePending.add(key);
+    render();
+    try {
+      let result;
+      try {
+        result = await client.archive(captured, change.id, { skipSpecs });
+      } catch (caught) {
+        if (current())
+          await notify(
+            "error",
+            toastText(
+              `Couldn't archive ${change.id}. ${caught instanceof Error ? caught.message : ""}`,
+            ),
+          );
+        return;
+      }
+      if (!current()) return;
+      if (result.outcome === "archived" && selectedChange?.id === change.id && !selectedArchived) {
+        selection++;
+        detailOpening++;
+        selectedChange = null;
+      }
+      // Success or not, a fresh listing reconciles what the CLI did.
+      loadBoard(true, true);
+      if (result.outcome === "archived") {
+        await notify(
+          result.warnings.length ? "info" : "success",
+          toastText(
+            result.warnings.length
+              ? `Archived ${change.id} with warnings: ${result.warnings.join("; ")}`
+              : `Archived ${change.id}.`,
+          ),
+        );
+        return;
+      }
+      if (skipSpecs) {
+        await notify(
+          "error",
+          toastText(
+            `Couldn't archive ${change.id} without sync: ${archiveFailureReason(result.output)}`,
+          ),
+        );
+        return;
+      }
+      try {
+        await host.compose({
+          text: archiveFallbackPrompt([
+            { change: change.id, command: result.command, output: result.output },
+          ]),
+          mode: "replace",
+        });
+        if (!current()) return;
+        await host.attach(changeItem(captured, change.id));
+        if (!current()) return;
+        await notify(
+          "error",
+          `Couldn't confirm the archive of ${change.id}. A prompt to fix it is in the composer.`,
+        );
+      } catch (caught) {
+        if (!current()) return;
+        await notify(
+          "error",
+          toastText(
+            `Couldn't confirm the archive of ${change.id}, and the fallback prompt could not be prepared. ${caught instanceof HostRequestError ? caught.message : ""}`,
+          ),
+        );
+      }
+    } finally {
+      worktreePending.delete(key);
+      if (!disposed) render();
     }
   }
 
@@ -1110,11 +1208,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   }
   async function startArchive() {
     if (!canArchive()) return;
-    const captured = scope;
+    const captured = scope!;
     const originatingEpoch = epoch;
     const expectedSession = sessionId;
     const expectedSessionGeneration = sessionGeneration;
     const current = () =>
+      !disposed &&
       scope === captured &&
       epoch === originatingEpoch &&
       sessionId === expectedSession &&
@@ -1122,48 +1221,93 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     archivePending = true;
     render();
     try {
+      await archiveAllDirectly(captured, current);
+    } finally {
+      archivePending = false;
+      if (!disposed) render();
+    }
+  }
+
+  /**
+   * Archives each available Complete change one at a time, so changes touching one capability
+   * apply in a fixed order. Only archives the CLI did not confirm go to one fallback session.
+   */
+  async function archiveAllDirectly(captured: Scope, current: () => boolean) {
+    const targets = changes
+      .filter((change) => change.stage === "complete" && !unavailableIds.has(change.id))
+      .map((change) => change.id);
+    const outcome = await archiveSequentially(targets, (change) =>
+      current() ? client.archive(captured, change) : null,
+    );
+    if (!outcome || !current()) return;
+    loadBoard(true, true);
+    const { archived, failed, refused } = outcome;
+    const parts = [`Archived ${archived.length} of ${targets.length} changes.`];
+    if (refused.length)
+      parts.push(
+        `Not archived: ${refused.map(({ change, reason }) => `${change} (${reason})`).join(", ")}.`,
+      );
+    let kind: "success" | "info" | "error" = refused.length ? "info" : "success";
+    if (failed.length) {
+      const launch = await startArchiveSession(archiveFallbackPrompt(failed), current);
+      if (!launch) return;
+      kind = launch.kind;
+      parts.push(
+        launch.kind === "error"
+          ? launch.message
+          : `A session is fixing ${failed.length} failed ${failed.length === 1 ? "archive" : "archives"} (${launch.message}).`,
+      );
+    }
+    await notify(kind, toastText(parts.join(" ")));
+  }
+
+  /**
+   * Starts one archive session with `text` in the current project. Returns the session id with a
+   * non-error kind once its first message was sent, an error message for any other known result,
+   * or null when the context changed meanwhile.
+   */
+  async function startArchiveSession(
+    text: string,
+    current: () => boolean,
+  ): Promise<{ kind: "success" | "info" | "error"; message: string } | null> {
+    try {
       const result = await host.startSession({
         providerId: "openspec-board",
         id: "archive-all",
         title: "Archive completed OpenSpec changes",
         url: "https://openspec.dev/docs/quickstart",
         navigation: "preserve",
-        text: archiveAllPrompt,
+        text,
       });
-      if (!current()) return;
-      if (result.sessionId && result.sent === "sent") {
-        await notify(
-          result.linked !== false ? "success" : "info",
-          result.linked !== false
-            ? `Archive prompt submitted in session ${result.sessionId}. Use refresh to see updates.`
-            : `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`,
-        );
-      } else {
-        const reason =
-          result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
-        await notify(
-          "error",
-          result.sessionId
-            ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}`
-            : "The archive session could not be created. Inspect sessions before starting again.",
-        );
-      }
+      if (!current()) return null;
+      if (result.sessionId && result.sent === "sent")
+        return result.linked !== false
+          ? { kind: "success", message: result.sessionId }
+          : {
+              kind: "info",
+              message: `${result.sessionId}; its workflow reference could not be saved`,
+            };
+      const reason =
+        result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
+      return {
+        kind: "error",
+        message: result.sessionId
+          ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}`
+          : "The archive session could not be created. Inspect sessions before starting again.",
+      };
     } catch (caught) {
-      if (!current()) return;
+      if (!current()) return null;
       const knownRefusal =
         caught instanceof HostRequestError &&
         ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY", "HOST_REJECTED", "HOST_UNAVAILABLE"].includes(
           caught.code,
         );
-      await notify(
-        "error",
-        knownRefusal
-          ? `Archive launch failed: ${caught.message}`
-          : "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically.",
-      );
-    } finally {
-      archivePending = false;
-      if (!disposed) render();
+      return {
+        kind: "error",
+        message: knownRefusal
+          ? `Archive session launch failed: ${caught.message}`
+          : "Archive session launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically.",
+      };
     }
   }
   const archiveView = mountArchiveDialog(appRoot, {

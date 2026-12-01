@@ -5,6 +5,8 @@ type Props = {
   label: string;
   variant?: ButtonVariant;
   tooltip: string;
+  /** Accessible name of the arrow and its menu; defaults to "Run <label> in". */
+  menuLabel?: string;
   disabled?: boolean;
   identity: string;
   activate: () => void;
@@ -53,7 +55,7 @@ export function mountWorkflowButton(root: HTMLElement) {
   const labelPopup = () => {
     menuRoot
       .querySelector('[role="menu"]')
-      ?.setAttribute("aria-label", `Run ${props?.label ?? ""} in`);
+      ?.setAttribute("aria-label", props?.menuLabel ?? `Run ${props?.label ?? ""} in`);
   };
   menuRoot.addEventListener("click", labelPopup);
   return {
@@ -66,7 +68,7 @@ export function mountWorkflowButton(root: HTMLElement) {
       });
       menu.update({ variant: next.variant ?? "default", items: next.items });
       arrow.disabled = !!next.disabled;
-      arrow.setAttribute("aria-label", `Run ${next.label} in`);
+      arrow.setAttribute("aria-label", next.menuLabel ?? `Run ${next.label} in`);
       tooltip(mainRoot.querySelector("button")!, next.tooltip);
       tooltip(arrow, next.tooltip);
     },

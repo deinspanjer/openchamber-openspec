@@ -2657,6 +2657,200 @@ test("delete removes only a listed active change after checking its original roo
   });
 });
 
+async function archiveFixture(
+  directory,
+  name,
+  { tasks = "- [x] Done\n", requirement = "Login" } = {},
+) {
+  await fixtureChange(directory, name, `Archive ${name}`);
+  const changeDir = join(directory, "openspec", "changes", name);
+  await mkdir(join(changeDir, "specs", "auth"), { recursive: true });
+  await writeFile(
+    join(changeDir, "specs", "auth", "spec.md"),
+    `## ADDED Requirements\n\n### Requirement: ${requirement}\n\nThe system SHALL support ${requirement}.\n\n#### Scenario: Works\n\n- **WHEN** used\n- **THEN** it works\n`,
+  );
+  await writeFile(join(changeDir, "tasks.md"), tasks);
+}
+
+async function archiveRequest(url, directory, change, extra = {}) {
+  const scope = await (
+    await fetch(`${url}/changes`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-token" },
+      body: JSON.stringify({ directory }),
+    })
+  ).json();
+  const response = await fetch(`${url}/archive`, {
+    method: "POST",
+    headers: { authorization: "Bearer test-token" },
+    body: JSON.stringify({
+      directory,
+      expectedRoot: scope.root,
+      expectedPlanning: scope.planning,
+      change,
+      ...extra,
+    }),
+  });
+  return { status: response.status, value: await response.json() };
+}
+
+test("archive syncs specs and archives a complete change through the real CLI", async () => {
+  await withProjects(async (directory) => {
+    await archiveFixture(directory, "add-login");
+    await withService(async (url) => {
+      const { status, value } = await archiveRequest(url, directory, "add-login");
+      assert.equal(status, 200);
+      assert.equal(value.outcome, "archived");
+      assert.match(value.archivedAs, /-add-login$/);
+      assert.deepEqual(value.warnings, []);
+      assert.match(
+        await readFile(join(directory, "openspec", "specs", "auth", "spec.md"), "utf8"),
+        /Requirement: Login/,
+      );
+      assert.equal(
+        (await readdir(join(directory, "openspec", "changes", "archive"))).includes(
+          value.archivedAs,
+        ),
+        true,
+      );
+    });
+  });
+});
+
+test("archive without sync leaves the main specs untouched", async () => {
+  await withProjects(async (directory) => {
+    await archiveFixture(directory, "tidy-docs");
+    await withService(async (url) => {
+      const { value } = await archiveRequest(url, directory, "tidy-docs", { skipSpecs: true });
+      assert.equal(value.outcome, "archived");
+      await assert.rejects(readFile(join(directory, "openspec", "specs", "auth", "spec.md")), {
+        code: "ENOENT",
+      });
+    });
+  });
+});
+
+test("archive refuses unlisted and unfinished changes without running the CLI archive", async () => {
+  await withProjects(async (directory) => {
+    await archiveFixture(directory, "half-done", { tasks: "- [x] Done\n- [ ] Pending\n" });
+    await archiveFixture(directory, "no-tasks", { tasks: "No checklist yet.\n" });
+    const calls = [];
+    await withService(
+      async (url) => {
+        for (const [change, status, code] of [
+          ["half-done", 409, "CHANGE_INCOMPLETE"],
+          ["no-tasks", 409, "CHANGE_INCOMPLETE"],
+          ["not-listed", 404, "CHANGE_UNAVAILABLE"],
+        ]) {
+          const response = await archiveRequest(url, directory, change);
+          assert.equal(response.status, status, change);
+          assert.equal(response.value.error.code, code, change);
+          assert.equal(response.value.error.outcome, undefined, change);
+        }
+      },
+      (cwd, args, remaining, options) => {
+        calls.push(args[0]);
+        return runOpenSpec(cwd, args, remaining, options);
+      },
+    );
+    assert.equal(calls.includes("archive"), false);
+    assert.deepEqual((await readdir(join(directory, "openspec", "changes"))).sort(), [
+      "archive",
+      "half-done",
+      "no-tasks",
+    ]);
+  });
+});
+
+test("archive returns the CLI's refusal as failed evidence and keeps the change active", async () => {
+  await withProjects(async (directory) => {
+    await archiveFixture(directory, "add-login");
+    await mkdir(join(directory, "openspec", "specs", "auth"), { recursive: true });
+    const mainSpec = join(directory, "openspec", "specs", "auth", "spec.md");
+    const existing =
+      "# auth Specification\n\n## Purpose\n\nAuth.\n\n## Requirements\n\n### Requirement: Login\n\nThe system SHALL support Login, reworded.\n\n#### Scenario: Works\n\n- **WHEN** used\n- **THEN** it works\n";
+    await writeFile(mainSpec, existing);
+    await withService(async (url) => {
+      const { status, value } = await archiveRequest(url, directory, "add-login");
+      assert.equal(status, 200);
+      assert.equal(value.outcome, "failed");
+      assert.equal(value.command, 'openspec archive "add-login" --yes --json');
+      assert.match(value.output, /"archive_spec_update_failed"/);
+    });
+    assert.equal(await readFile(mainSpec, "utf8"), existing);
+    assert.equal(
+      (await readdir(join(directory, "openspec", "changes"))).includes("add-login"),
+      true,
+    );
+  });
+});
+
+test("archive reports a timed-out or undecodable CLI run as failed and refuses without budget", async () => {
+  const directory = await mkdtemp(join(tempDirectory, "openspec-archive-timeout-"));
+  await mkdir(join(directory, "openspec", "changes", "slow-change"), { recursive: true });
+  try {
+    for (const [archiveResult, timeoutMs, expected] of [
+      [
+        { ok: false, error: { code: "CLI_TIMEOUT", message: "OpenSpec request timed out." } },
+        2000,
+        /timed out/,
+      ],
+      [{ ok: true, value: { root: { path: directory }, archive: { change: "x" } } }, 2000, /"x"/],
+      [null, 1000, null],
+    ]) {
+      let archives = 0;
+      await withService(
+        async (url) => {
+          const response = await fetch(`${url}/archive`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory,
+              expectedRoot: directory,
+              expectedPlanning: JSON.stringify([
+                join(directory, "openspec"),
+                ...(await stat(join(directory, "openspec")).then(({ dev, ino }) => [dev, ino])),
+              ]),
+              change: "slow-change",
+            }),
+          });
+          const value = await response.json();
+          if (expected) {
+            assert.equal(response.status, 200);
+            assert.equal(value.outcome, "failed");
+            assert.match(value.output, expected);
+            assert.equal(archives, 1);
+          } else {
+            // No room for the CLI's shutdown: refused before dispatch, not an unknown outcome.
+            assert.equal(response.status, 504);
+            assert.equal(value.error.outcome, undefined);
+            assert.equal(archives, 0);
+          }
+        },
+        async (_cwd, args) => {
+          if (args[0] === "archive") {
+            archives++;
+            return archiveResult;
+          }
+          return {
+            ok: true,
+            value:
+              args[0] === "context"
+                ? { root: { path: directory } }
+                : {
+                    root: { path: directory },
+                    changes: [{ name: "slow-change", completedTasks: 1, totalTasks: 1 }],
+                  },
+          };
+        },
+        { timeoutMs },
+      );
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("delete rejects symlinked parent and target even when CLI lists the change", async () => {
   const directory = await mkdtemp(join(tempDirectory, "openspec-delete-links-"));
   const external = await mkdtemp(join(tempDirectory, "openspec-delete-external-"));

@@ -72,6 +72,25 @@ function string(value: unknown): string {
   return value;
 }
 
+export type ArchiveResult =
+  | { outcome: "archived"; archivedAs: string; warnings: string[] }
+  | { outcome: "failed"; command: string; output: string };
+export const archiveCommand = (change: string, skipSpecs: boolean): string =>
+  `openspec archive "${change}" --yes${skipSpecs ? " --skip-specs" : ""} --json`;
+
+export function decodeArchiveResult(value: unknown): ArchiveResult {
+  const result = record(value);
+  if (result.outcome === "archived" && Array.isArray(result.warnings))
+    return {
+      outcome: "archived",
+      archivedAs: string(result.archivedAs),
+      warnings: result.warnings.map(string),
+    };
+  if (result.outcome === "failed")
+    return { outcome: "failed", command: string(result.command), output: string(result.output) };
+  throw new Error("Invalid archive result.");
+}
+
 function count(value: unknown): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw new Error("Invalid task count.");

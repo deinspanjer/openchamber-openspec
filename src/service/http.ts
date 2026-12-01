@@ -10,6 +10,7 @@ import {
   type BoardRequest,
 } from "../contracts.js";
 import {
+  CLI_SHUTDOWN_RESERVE_MS,
   MAX_RESPONSE_BYTES,
   runOpenSpec,
   ServiceFault,
@@ -100,13 +101,15 @@ export function createOpenSpecService(
     try {
       const path = new URL(request.url, "http://localhost").pathname;
       const deadline = Date.now() + (options.timeoutMs ?? REQUEST_TIMEOUT_MS);
-      const beforeMutation = () => {
-        if (Date.now() >= deadline)
+      const beforeMutation = (reserveMs = 0) => {
+        if (Date.now() >= deadline - reserveMs)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         mutationDispatched = true;
       };
       const checkedRunner: CommandRunner = async (directory, args, _remaining, runOptions) => {
-        const remaining = deadline - Date.now();
+        // The adapter dispatches an archive only after reserving this shutdown time.
+        const remaining =
+          deadline - Date.now() - (args[0] === "archive" ? CLI_SHUTDOWN_RESERVE_MS : 0);
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (
           (args[0] === "new" && args[1] === "change") ||
@@ -326,10 +329,22 @@ export function createOpenSpecService(
                         },
                         expectedPlanning,
                       )
-                    : Promise.resolve({
-                        ok: false as const,
-                        error: serviceError("NOT_FOUND", "Route not found.", 404),
-                      }));
+                    : path === "/archive"
+                      ? adapter.archiveChange(
+                          directory,
+                          requiredString(body, "change"),
+                          requiredString(body, "expectedRoot"),
+                          requiredString(body, "expectedPlanning"),
+                          validated((value) => {
+                            if (value !== undefined && typeof value !== "boolean")
+                              throw new Error();
+                            return value === true;
+                          }, body.skipSpecs),
+                        )
+                      : Promise.resolve({
+                          ok: false as const,
+                          error: serviceError("NOT_FOUND", "Route not found.", 404),
+                        }));
       let timer: NodeJS.Timeout | undefined;
       const result = await Promise.race([
         work,

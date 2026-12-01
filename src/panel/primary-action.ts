@@ -3,7 +3,8 @@ import type { Stage } from "../model.js";
 import { mountWorkflowButton } from "./workflow-button.js";
 import { workflows, type Workflow, type WorkflowIntent } from "./workflow.js";
 
-export type PrimaryIntent = WorkflowIntent;
+/** `archive:current` archives through the CLI; `archive:skip-specs` does so without syncing. */
+export type PrimaryIntent = WorkflowIntent | "archive:skip-specs";
 type State = {
   id: string;
   stage: Stage;
@@ -84,19 +85,35 @@ export function mountPrimaryAction(
           controls.set(workflow, control);
         }
         const label = workflow[0]!.toUpperCase() + workflow.slice(1);
-        const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat or worktree.`;
+        const direct = workflow === "archive";
+        const hint = direct
+          ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat or worktree."
+          : `Add ${label} to the current chat. Use the arrow to run it in a new chat or worktree.`;
+        const off = next.disabled || next.pending;
         control.handle.update({
           label,
           variant: workflow === workflows[next.stage][0] ? "default" : "secondary",
           tooltip: hint,
-          disabled: next.disabled || next.pending,
+          menuLabel: direct ? "More archive actions" : `Run ${label} in`,
+          disabled: off,
           identity: JSON.stringify([next.id, next.stage, next.action]),
           activate: () => next.action(`${workflow}:current`),
           items: [
-            { id: "chat", label: "New chat", disabled: next.disabled || next.pending },
-            { id: "worktree", label: "New worktree", disabled: next.disabled || next.pending },
+            ...(direct
+              ? [
+                  { id: "skip-specs", label: "Archive without sync", disabled: off },
+                  { separator: true as const },
+                ]
+              : []),
+            { id: "chat", label: "New chat", disabled: off },
+            { id: "worktree", label: "New worktree", disabled: off },
           ],
-          select: (id) => next.action(`${workflow}:${id === "chat" ? "chat" : "worktree"}`),
+          select: (id) =>
+            next.action(
+              direct && id === "skip-specs"
+                ? "archive:skip-specs"
+                : `${workflow}:${id === "chat" ? "chat" : "worktree"}`,
+            ),
         });
         if (root.children[index] !== control.root)
           root.insertBefore(control.root, root.children[index] ?? null);

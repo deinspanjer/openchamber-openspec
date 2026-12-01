@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml, parseDocument, isMap } from "yaml";
 import {
+  archiveCommand,
   decodeArtifacts,
   decodeListingEntry,
   decodeTasks,
@@ -17,6 +18,7 @@ import {
 } from "../contracts.js";
 import { isChangeName } from "../model.js";
 import {
+  CLI_SHUTDOWN_RESERVE_MS,
   runOpenSpec,
   serviceError,
   type CliResult,
@@ -36,7 +38,7 @@ const inside = (path: string, parent: string): boolean =>
 export function createOpenSpecAdapter(
   run: CommandRunner = runOpenSpec,
   remove: typeof rm = rm,
-  beforeMutation: () => void = () => {},
+  beforeMutation: (reserveMs?: number) => void = () => {},
   metadataWrites = new Map<string, Promise<void>>(),
 ) {
   async function noRoot(
@@ -694,6 +696,83 @@ export function createOpenSpecAdapter(
     }
   }
 
+  async function archiveChange(
+    directory: string,
+    change: string,
+    expectedRoot: string,
+    expectedPlanning: string,
+    skipSpecs: boolean,
+  ): Promise<CliResult> {
+    if (!isChangeName(change))
+      return failure(serviceError("BAD_CHANGE", "Change name is invalid."));
+    const current = await context(directory, expectedRoot, expectedPlanning);
+    if ("code" in current) return failure(current);
+    // `--yes` also skips the CLI's own task check, so a fresh listing decides readiness here.
+    const listing = await list(directory, current);
+    if ("code" in listing) return failure(listing);
+    const entry = listing.changes.find(({ id }) => id === change);
+    if (!entry)
+      return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404));
+    if (entry.totalTasks === 0 || entry.completedTasks !== entry.totalTasks)
+      return failure(
+        serviceError(
+          "CHANGE_INCOMPLETE",
+          "Tasks are incomplete. Refresh to see the current state.",
+          409,
+        ),
+      );
+    const pinned = await context(dirname(current.planningRoot));
+    if ("code" in pinned) return failure(pinned);
+    if (pinned.planning !== current.planning)
+      return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
+    try {
+      await validatedChange(current, change);
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code === "ENOENT")
+        return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer available.", 404));
+      throw caught;
+    }
+    const args = ["archive", change, "--yes", ...(skipSpecs ? ["--skip-specs"] : [])];
+    // Refuses before dispatch when the request cannot also cover the CLI's shutdown.
+    beforeMutation(CLI_SHUTDOWN_RESERVE_MS);
+    let output: string;
+    try {
+      const result = await checked(pinned.root, args, pinned, true, true);
+      const archive = result.value?.archive as Json | null | undefined;
+      if (
+        result.ok &&
+        archive?.change === change &&
+        typeof archive.archivedAs === "string" &&
+        (archive.archivedAs === change || archive.archivedAs.endsWith(`-${change}`)) &&
+        (archive.warnings === undefined ||
+          (Array.isArray(archive.warnings) &&
+            archive.warnings.every((item) => typeof item === "string" && item.length > 0)))
+      )
+        return {
+          ok: true,
+          value: {
+            outcome: "archived",
+            archivedAs: archive.archivedAs,
+            warnings: (archive.warnings as string[] | undefined) ?? [],
+          },
+        };
+      // Undecodable success output is evidence for the agent, never a confirmed archive.
+      output =
+        result.ok || result.value ? JSON.stringify(result.value, null, 2) : result.error.message;
+    } catch (caught) {
+      if (!(caught instanceof ServiceFault)) throw caught;
+      output = caught.message;
+    }
+    return {
+      ok: true,
+      value: {
+        outcome: "failed",
+        command: archiveCommand(change, skipSpecs),
+        output: output.slice(0, 20_000) || "OpenSpec returned no output.",
+      },
+    };
+  }
+
   async function scoped(
     directory: string,
     expectedRoot: string,
@@ -1226,6 +1305,7 @@ export function createOpenSpecAdapter(
     documentFor,
     createChange,
     deleteChange,
+    archiveChange,
     archived,
     archivedDocuments,
     archivedDocument,
