@@ -17,13 +17,15 @@
 
 ## 2. Work Status rows
 
-- [x] 2.1 Add `client.pendingArchives`. In `status-controller.ts`, call it only when the linked
-      change has left the active listing, resolve with active plus pending ids, keep that set for
+- [x] 2.1 Add `client.pendingArchives` and `linkedCandidates`. In `status-controller.ts`, call it
+      only for candidates that have left the active listing, resolve with active plus pending ids, keep that set for
       session snapshots, and render archived rows with `Archived · not landed` and a disabled Open.
       Keep `archived` in the display cache.
 - [x] 2.2 In `test/panel.test.mjs` (fake SDK host), pin: no `/pending-archives` request while the
       link is active; one request and an archived row after archive; no re-read on a session
-      snapshot; the row drops once landed. Run `npm run build:panel && npm run build:status` and the
+      snapshot; the row drops once landed; an archived link behind a deleted link is found; a
+      session update during the lookup triggers a re-read. In `test/model.test.mjs`, pin
+      `archiveLookup` on plain data. Run `npm run build:panel && npm run build:status` and the
       focused test.
 
 ## 3. Verification

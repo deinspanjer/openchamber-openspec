@@ -180,9 +180,9 @@ export function createClient(host: HostClient) {
         throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
       return value;
     },
-    pendingArchives: async (scope: Scope, change: string) => {
+    pendingArchives: async (scope: Scope, changes: string[]) => {
       const value = decode(
-        await request("/pending-archives", { ...scoped(scope), change }),
+        await request("/pending-archives", { ...scoped(scope), changes }),
         decodePendingArchives,
       );
       checkScope(scope, value);

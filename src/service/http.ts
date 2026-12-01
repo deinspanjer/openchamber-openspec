@@ -242,7 +242,7 @@ export function createOpenSpecService(
               : undefined;
       const pendingWork =
         path === "/pending-archives"
-          ? adapter.pendingArchives(directory, root(), change(), deadline, expectedPlanning)
+          ? adapter.pendingArchives(directory, root(), body.changes, deadline, expectedPlanning)
           : undefined;
       const extraWork =
         bridgeWork ??

@@ -15,7 +15,7 @@ import {
   type ListingEntry,
   type ChangeMetadata,
 } from "../contracts.js";
-import { isChangeName, pendingArchivesById } from "../model.js";
+import { isChangeName, MAX_ARCHIVE_LOOKUP, pendingArchivesById } from "../model.js";
 import { pendingArchiveNames } from "./git.js";
 import {
   runOpenSpec,
@@ -773,19 +773,22 @@ export function createOpenSpecAdapter(
   async function pendingArchives(
     directory: string,
     expectedRoot: string,
-    change: string,
+    requested: unknown,
     deadline: number,
     expectedPlanning?: string,
   ): Promise<CliResult> {
-    if (!isChangeName(change))
-      return failure(serviceError("BAD_CHANGE", "Change name is invalid."));
+    if (
+      !Array.isArray(requested) ||
+      !requested.length ||
+      requested.length > MAX_ARCHIVE_LOOKUP ||
+      !requested.every((item) => typeof item === "string" && isChangeName(item))
+    )
+      return failure(serviceError("BAD_CHANGE", "Change names are invalid."));
+    const changes = new Set(requested as string[]);
     validDirectory(directory);
     validDirectory(expectedRoot);
     const archivedAs = (name: string) =>
-      name === change ||
-      (name.length === change.length + 11 &&
-        name.endsWith(`-${change}`) &&
-        /^\d{4}-\d{2}-\d{2}-/.test(name));
+      changes.has(name) || (/^\d{4}-\d{2}-\d{2}-/.test(name) && changes.has(name.slice(11)));
     const planned = await planningScope(expectedRoot, expectedPlanning);
     const done = (entries: ListingEntry[]): CliResult => ({
       ok: true,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveChange, pendingArchivesById, trackedRows } from "../build/model.mjs";
+import { archiveLookup, deriveChange, pendingArchivesById, trackedRows } from "../build/model.mjs";
 
 test("stage derivation keeps empty task sets ready and includes skipped custom dependencies", () => {
   const base = {
@@ -58,4 +58,16 @@ test("tracked rows prefer active changes, keep unlanded archives and drop the re
       { id: "reopened", completedTasks: 0, totalTasks: 1 },
     ],
   );
+});
+
+test("archive lookup checks every valid candidate missing from the listing, in order and bounded", () => {
+  assert.deepEqual(
+    archiveLookup(
+      ["deleted-change", "live-change", "Feature/x", "archived-change"],
+      new Set(["live-change"]),
+    ),
+    ["deleted-change", "archived-change"],
+  );
+  const many = Array.from({ length: 40 }, (_, index) => `change-${index}`);
+  assert.deepEqual(archiveLookup(many, new Set()), many.slice(0, 32));
 });

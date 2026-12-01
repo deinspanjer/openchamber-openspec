@@ -8,10 +8,10 @@ import {
   type Listing,
 } from "./client.js";
 import { inspectChatDestination } from "./worktree.js";
-import { contextKey, inferredTracking } from "./tracked-change.js";
+import { contextKey, inferredTracking, linkedCandidates } from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
 import { activityState } from "./activity.js";
-import { trackedRows, type PendingArchive } from "../model.js";
+import { archiveLookup, trackedRows, type PendingArchive } from "../model.js";
 import { tooltip, setTooltips } from "./tooltips.js";
 import { createIcon } from "./button-icon.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
@@ -42,6 +42,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   let selected: string[] = [];
   // Active ids plus tracked archives that have not landed, from the latest read.
   let eligible = new Set<string>();
+  // Candidates the latest read resolved against; other candidates need a fresh archive lookup.
+  let resolvedCandidates = "";
   let rows: Row[] = [];
   const mounted = new Map<string, ReturnType<typeof mountRow>>();
   const top = document.createElement("header");
@@ -300,12 +302,17 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           snapshot = value;
           if (scope) {
             const names = inferredTracking(scope, snapshot, eligible);
-            if (names === null) {
+            const candidates = linkedCandidates(scope, snapshot);
+            if (names === null || candidates === null) {
               waitingCoverage = true;
               ready = false;
               rows = rows.map((row) => ({ ...row, live: false }));
               reportMetadata();
-            } else if (waitingCoverage || names.join("\0") !== selected.join("\0")) {
+            } else if (
+              waitingCoverage ||
+              names.join("\0") !== selected.join("\0") ||
+              candidates.join("\0") !== resolvedCandidates
+            ) {
               waitingCoverage = false;
               queueRead();
             }
@@ -336,19 +343,25 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         selected = [];
       }
       const captured = scope;
-      // Check Git only when the session links a change that has left the active listing.
-      const linked = inferredTracking(captured, snapshot, { has: () => true });
-      waitingCoverage = linked === null;
-      if (linked === null) {
+      // Check Git only for candidates that have left the active listing.
+      const candidates = linkedCandidates(captured, snapshot);
+      waitingCoverage = candidates === null;
+      if (candidates === null) {
         reportMetadata();
         return;
       }
       let pending: PendingArchive[] = [];
-      const missing = linked.find((id) => !active.has(id));
-      if (missing) {
-        pending = await client.pendingArchives(captured, missing);
+      const lookup = archiveLookup(candidates, active);
+      if (lookup.length) {
+        pending = await client.pendingArchives(captured, lookup);
         if (!current(captured, generation)) return;
+        // A session update during the lookup can name candidates that were not looked up.
+        if (linkedCandidates(captured, snapshot)?.join("\0") !== candidates.join("\0")) {
+          queued = true;
+          return;
+        }
       }
+      resolvedCandidates = candidates.join("\0");
       const reachable = new Set([...active, ...pending.map((entry) => entry.id)]);
       const names = inferredTracking(captured, snapshot, reachable) ?? [];
       eligible = reachable;
@@ -423,6 +436,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     rows = [];
     selected = [];
     eligible = new Set();
+    resolvedCandidates = "";
     ready = false;
     waitingCoverage = false;
     error = "";

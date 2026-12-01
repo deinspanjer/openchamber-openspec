@@ -11,10 +11,13 @@ export function contextKey(scope: BoardScope): string {
   ]);
 }
 
-export function inferredTracking(
+/**
+ * Lists the session's change candidates in precedence order: scope-matching linked items, then the
+ * exact worktree name. Returns null until the exact directory's coverage is ready.
+ */
+export function linkedCandidates(
   scope: BoardScope,
   snapshot: GuestSessionsSnapshot | null,
-  eligible: { has(id: string): boolean },
 ): string[] | null {
   if (!scope.sessionId) return [];
   // Project state also includes worktree discovery; ready directory coverage authorises this read.
@@ -30,6 +33,7 @@ export function inferredTracking(
       item.projectId === scope.projectId &&
       item.directory === scope.directory,
   );
+  const candidates = new Set<string>();
   for (const item of session?.items ?? []) {
     const data = item.data;
     if (
@@ -41,11 +45,22 @@ export function inferredTracking(
       data.planning === scope.planning &&
       data.collection === "active" &&
       typeof data.change === "string" &&
-      item.id === data.change &&
-      eligible.has(data.change)
+      item.id === data.change
     )
-      return [data.change];
+      candidates.add(data.change);
   }
   const name = session?.worktree?.name;
-  return name && eligible.has(name) ? [name] : [];
+  if (name) candidates.add(name);
+  return [...candidates];
+}
+
+export function inferredTracking(
+  scope: BoardScope,
+  snapshot: GuestSessionsSnapshot | null,
+  eligible: { has(id: string): boolean },
+): string[] | null {
+  const candidates = linkedCandidates(scope, snapshot);
+  if (candidates === null) return null;
+  const first = candidates.find((id) => eligible.has(id));
+  return first ? [first] : [];
 }

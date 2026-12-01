@@ -80,9 +80,10 @@ landed, from the scoped archived listing. The section SHALL fetch neither task c
 per-change planning status nor board-wide summaries. Section-only workflow summary projections and
 prompt builders SHALL be removed.
 
-The section SHALL request pending archives only when the session's link names a change missing from
-the active listing. The service SHALL answer without running the CLI or Git when no archive folder
-matches that change.
+The section SHALL request pending archives only when a tracking candidate (a scope-matching linked
+item or the exact worktree name) is missing from the active listing, and SHALL look up every such
+candidate in one bounded request. The service SHALL answer without running the CLI or Git when no
+archive folder matches a requested change.
 
 #### Scenario: One tracked among many
 
@@ -98,7 +99,18 @@ matches that change.
 
 - **WHEN** the linked change is missing from the active listing
 - **THEN** the read makes one pending-archive request
-- **AND** later session snapshots with the same link do not trigger another read
+- **AND** later session snapshots with the same candidates do not trigger another read
+
+#### Scenario: Archived link behind a deleted link
+
+- **WHEN** the session's first linked change was deleted and a later linked change is archived but
+  not landed
+- **THEN** the later change shows as `Archived · not landed`
+
+#### Scenario: Links change during the lookup
+
+- **WHEN** a session update changes the candidates while the pending-archive request is in flight
+- **THEN** the section reads again with the new candidates
 
 ## ADDED Requirements
 

@@ -34,10 +34,10 @@ and `--no-optional-locks` and `core.fsmonitor=false` keep the queries read-only.
 
 ### One service route, `/pending-archives`
 
-`POST /pending-archives` takes `{ directory, expectedRoot, expectedPlanning, change }` and returns
-`{ root, planning, changes: [{ id, name, completedTasks, totalTasks }] }` for that change. It first
-checks the planning scope and reads the archive folder's names. When no folder is `<change>` or
-`YYYY-MM-DD-<change>`, it returns no changes without running the CLI or Git. Most links that leave
+`POST /pending-archives` takes `{ directory, expectedRoot, expectedPlanning, changes }`, with 1 to
+32 change names, and returns `{ root, planning, changes: [{ id, name, completedTasks, totalTasks }] }`
+for those changes. It first checks the planning scope and reads the archive folder's names. When no
+folder is `<change>` or `YYYY-MM-DD-<change>` for a requested change, it returns no changes without running the CLI or Git. Most links that leave
 the listing reach this path: deleted changes and worktree names that are not changes. Otherwise it
 resolves the scope, lists archives with the CLI, asks Git about the matching folders, then
 re-checks the planning scope. When Git returns `null` the route returns no changes. CLI faults and
@@ -49,13 +49,17 @@ with an optional date prefix, and unique ids.
 
 ### Gate the extra read on the link, not on every read
 
-`read()` first resolves the link ignoring the listing. Only when that link is missing from the
-active listing does it call `/pending-archives` for that id. It then resolves with the active ids
-plus the pending ids. A session whose link is active makes no extra call. A link to a long-landed
+`linkedCandidates` in `src/panel/tracked-change.ts` lists every scope-matching linked item, then the
+exact worktree name; `inferredTracking` picks the first eligible one. `read()` looks up every valid
+candidate missing from the active listing (`archiveLookup` in `src/model.ts`, bounded to 32), so an
+archived link behind a deleted or landed one is still found. Only when such a candidate exists does
+it call `/pending-archives`. It then resolves with the active ids plus the pending ids. A session whose link is active makes no extra call. A link to a long-landed
 change still runs the CLI and Git on each read; that is the cost of not storing archive state.
 
-The resolved eligibility set is kept for the `onSessions` re-resolve, so session snapshots do not
-see the archived row as changed and read again.
+The resolved eligibility set and candidate list are kept for the `onSessions` re-resolve. A
+snapshot with the same candidates does not read again; one with different candidates queues a read,
+because a new candidate may be an archive that was not looked up. After the lookup, `read()` also
+compares the looked-up candidates with the latest snapshot's and reads again when they differ.
 
 `trackedRows` in `src/model.ts` turns ids into rows: an active change wins over an archive of the
 same id, an unlanded archive becomes an archived row, anything else drops out.

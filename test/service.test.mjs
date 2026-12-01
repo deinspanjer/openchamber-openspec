@@ -439,7 +439,7 @@ async function pendingArchiveIds(url, root, change) {
     await fetch(`${url}/pending-archives`, {
       method: "POST",
       headers: { authorization: "Bearer test-token" },
-      body: JSON.stringify({ directory: root, expectedRoot: root, change }),
+      body: JSON.stringify({ directory: root, expectedRoot: root, changes: [change] }),
     })
   ).json();
   return value.changes?.map((entry) => entry.id) ?? value;

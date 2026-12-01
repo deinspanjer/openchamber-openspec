@@ -211,6 +211,10 @@ function hostHtml(status = false) {
     window.__archiveChange = (id) => { const index = changes.findIndex((item) => item.id === id);
       const [{ completedTasks, totalTasks }] = changes.splice(index, 1);
       pendingArchives.push({ id, name: "2026-11-30-" + id, completedTasks, totalTasks }); };
+    let holdArchiveLookups = false;
+    const pendingLookups = [];
+    window.__holdArchiveLookups = () => { holdArchiveLookups = true; };
+    window.__releaseArchiveLookups = () => { holdArchiveLookups = false; pendingLookups.splice(0).forEach((finish) => finish()); };
     window.__land = (id) => { pendingArchives = pendingArchives.filter((item) => item.id !== id); };
     let proposal = "First version of proposal";
     const documents = {};
@@ -413,7 +417,10 @@ function hostHtml(status = false) {
           else send({ root: body.directory === directory ? currentRoot : body.directory + "/openspec", changes: archived });
           return;
         }
-        if (path === "/pending-archives") { send({ root: currentRoot, changes: pendingArchives.filter((item) => item.id === body.change) }); return; }
+        if (path === "/pending-archives") {
+          const finish = () => send({ root: currentRoot, changes: pendingArchives.filter((item) => body.changes.includes(item.id)) });
+          if (holdArchiveLookups) pendingLookups.push(finish); else finish(); return;
+        }
         if (path === "/archived/documents") { send({ documents: [
           { artifactId: "proposal", selector: "proposal.md", label: "proposal.md" },
           { artifactId: "tasks", selector: "tasks.md", label: "tasks.md" },
@@ -2082,6 +2089,77 @@ test("status failed listings retain last-known counts and disable Open until rec
     await page.evaluate(() => __planning("replacement-target"));
     await section.getByRole("button", { name: "Refresh", exact: true }).click();
     await section.getByText("Nothing tracked", { exact: true }).waitFor();
+  });
+});
+
+function linkChanges(page, ids) {
+  return page.evaluate(
+    (ids) =>
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ids.map((id) => ({
+            id,
+            data: {
+              directory,
+              root,
+              planning: "fixture-planning",
+              change: id,
+              collection: "active",
+            },
+          })),
+        },
+      ]),
+    ids,
+  );
+}
+
+test("status finds an archived link behind an earlier link that no longer resolves", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    const section = page.frameLocator("#status");
+    await page.evaluate(() => __archiveChange("first-change"));
+    await linkChanges(page, ["deleted-change", "first-change"]);
+    const row = section.locator('article[data-change="first-change"]');
+    await row.getByText("Archived · not landed", { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "/pending-archives").at(-1).body.changes,
+      ),
+      ["deleted-change", "first-change"],
+    );
+  });
+});
+
+test("status re-reads when a session update links another change during the archive lookup", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    const section = page.frameLocator("#status");
+    await section.getByText("Nothing tracked", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      __archiveChange("first-change");
+      __holdArchiveLookups();
+    });
+    await linkChanges(page, ["deleted-change"]);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "/pending-archives"));
+    await linkChanges(page, ["first-change"]);
+    await page.evaluate(() => __releaseArchiveLookups());
+    await section
+      .locator('article[data-change="first-change"]')
+      .getByText("Archived · not landed", { exact: true })
+      .waitFor();
   });
 });
 

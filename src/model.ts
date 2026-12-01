@@ -108,6 +108,22 @@ export function trackedRows(
   });
 }
 
+export const MAX_ARCHIVE_LOOKUP = 32;
+
+/**
+ * Chooses which tracking candidates need a pending-archive lookup: every valid change name missing
+ * from the active listing, in precedence order and bounded, so a later archived candidate behind a
+ * deleted or landed one is still found.
+ */
+export function archiveLookup(
+  candidates: string[],
+  active: { has(id: string): boolean },
+): string[] {
+  return candidates
+    .filter((id) => !active.has(id) && isChangeName(id))
+    .slice(0, MAX_ARCHIVE_LOOKUP);
+}
+
 /**
  * Maps archive folder names (`YYYY-MM-DD-<change>` or undated `<change>`) to change ids. When one
  * id was archived more than once, the latest dated folder wins; undated folders are oldest.
