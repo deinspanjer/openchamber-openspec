@@ -28,8 +28,12 @@ Requires:
    - `prompt`: prepare workflows in the current chat.
    - `sessions`: read session activity and start workflow sessions or worktrees.
    - `model`: generate goals and labels with your Small Model.
-   - `service` (`exec: openspec`): run the CLI with your full user access.
+   - `service` (`exec: openspec, git`): run the CLI and read-only Git commands with your full user
+     access.
 6. Open **OpenSpec** in the rail or under **Extension pages**.
+
+Existing installations need one-time approval for the new `git` permission. In **Settings >
+Extensions**, open OpenSpec, choose **Review permissions**, then **Allow and enable**.
 
 ## Making a change
 
@@ -56,7 +60,10 @@ with your Small Model.
 and **Specs**.
 
 **Work Status.** See the current session's linked change, session activity and task progress. Choose
-**Open** to review the change on the board.
+**Open** to review the change on the board. After the change is archived, it stays as **Archived ·
+not landed** until its archive folder reaches the base branch (`origin/HEAD`, `origin/main`,
+`origin/master`, `main` or `master`, otherwise `HEAD`). Fetch to notice a merged remote branch.
+Without Git, or with shared planning, the row disappears when the change is archived.
 
 ## Contribute
 

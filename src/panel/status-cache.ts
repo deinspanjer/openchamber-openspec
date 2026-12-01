@@ -1,9 +1,10 @@
 import { GUEST_STORAGE_VALUE_BYTES, type HostClient, type JsonValue } from "@openchamber/sdk";
 import { decodeListingEntry } from "../contracts.js";
+import type { TrackedRow } from "../model.js";
 import type { BoardScope } from "./client.js";
 import { contextKey } from "./tracked-change.js";
 
-export type DisplayRow = { id: string; completedTasks: number; totalTasks: number };
+export type DisplayRow = TrackedRow;
 type Snapshot = { identity: BoardScope; rows: DisplayRow[] };
 
 export function createStatusCache(host: HostClient) {
@@ -36,7 +37,10 @@ export function createStatusCache(host: HostClient) {
               !Array.isArray(snapshot.rows)
             )
               continue;
-            const rows = snapshot.rows.map((row) => decodeListingEntry(row));
+            const rows = snapshot.rows.map((row): DisplayRow => {
+              const entry = decodeListingEntry(row);
+              return row.archived === true ? { ...entry, archived: true } : entry;
+            });
             remember({ identity, rows });
           } catch {
             /* Optional display snapshots never authorise actions. */

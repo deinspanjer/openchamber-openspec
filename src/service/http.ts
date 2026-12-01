@@ -77,6 +77,7 @@ export function createOpenSpecService(
     remove?: typeof rm;
     notify?: (topic: string, data: Json) => Promise<void>;
     now?: () => number;
+    gitBinary?: string;
   } = {},
 ) {
   const mailbox = new Map<string, { request: BoardRequest; expiresAt: number }>();
@@ -124,6 +125,7 @@ export function createOpenSpecService(
         options.remove,
         beforeMutation,
         metadataWrites,
+        options.gitBinary,
       );
       let bodyTimer: NodeJS.Timeout | undefined;
       const body = await Promise.race([
@@ -238,8 +240,13 @@ export function createOpenSpecService(
                   path === "/project/config/document",
                 )
               : undefined;
+      const pendingWork =
+        path === "/pending-archives"
+          ? adapter.pendingArchives(directory, root(), change(), deadline, expectedPlanning)
+          : undefined;
       const extraWork =
         bridgeWork ??
+        pendingWork ??
         (path === "/archived"
           ? adapter.archived(directory, root(), expectedPlanning)
           : path === "/archived/documents"

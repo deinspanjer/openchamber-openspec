@@ -14,7 +14,7 @@ export function contextKey(scope: BoardScope): string {
 export function inferredTracking(
   scope: BoardScope,
   snapshot: GuestSessionsSnapshot | null,
-  active: Set<string>,
+  eligible: { has(id: string): boolean },
 ): string[] | null {
   if (!scope.sessionId) return [];
   // Project state also includes worktree discovery; ready directory coverage authorises this read.
@@ -42,10 +42,10 @@ export function inferredTracking(
       data.collection === "active" &&
       typeof data.change === "string" &&
       item.id === data.change &&
-      active.has(data.change)
+      eligible.has(data.change)
     )
       return [data.change];
   }
   const name = session?.worktree?.name;
-  return name && active.has(name) ? [name] : [];
+  return name && eligible.has(name) ? [name] : [];
 }
