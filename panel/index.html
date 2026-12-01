@@ -427,7 +427,9 @@
         flex: 1 1 0;
         overflow-y: auto;
         overflow-anchor: none;
-        padding: 0 16px 16px;
+        /* A keyboard over a full-height frame leaves scroll room to bring a field above it. */
+        padding: 0 16px calc(16px + var(--oc-keyboard, 0px));
+        scroll-padding-bottom: var(--oc-keyboard, 0px);
       }
       .board-body {
         display: block;
@@ -435,7 +437,7 @@
       .view-footer {
         position: relative;
         flex: none;
-        padding: 12px 16px;
+        padding: 12px 16px calc(12px + var(--oc-inset-bottom, 0px));
       }
       .view-footer::before {
         content: "";
@@ -728,6 +730,15 @@
         border-radius: 10px;
         background: var(--oc-bg, #15191c);
         color: inherit;
+      }
+      /* Modal dialogues centre in the frame's part above the keyboard and home indicator. */
+      dialog[open]:not(.detail) {
+        inset-block-end: max(var(--oc-keyboard, 0px), var(--oc-inset-bottom, 0px));
+        max-height: max(
+          0px,
+          calc(100dvh - max(var(--oc-keyboard, 0px), var(--oc-inset-bottom, 0px)) - 32px)
+        );
+        overflow-y: auto;
       }
       .settings-about h3 {
         font-size: inherit;

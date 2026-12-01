@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
+import { build } from "esbuild";
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browsers = { chromium, firefox, webkit };
@@ -333,6 +334,7 @@ function hostHtml(status = false) {
     const ready = { directory, theme, locale: "en-AU", session: { id: "fixture-session" },
       surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
       connection: { connected: true, account: "" }, settings: {}, item: null };
+    window.__device = value => { ready.device = value; __surface(ready.surface); };
     window.__features = value => { ready.features = value; __surface(ready.surface); };
     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
     addEventListener("message", (event) => {
@@ -715,6 +717,85 @@ function hostHtml(status = false) {
     }
   </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
 }
+
+const deviceBundle = await build({
+  entryPoints: ["src/panel/device.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  write: false,
+});
+const { deviceLayout } = await import(
+  `data:text/javascript;base64,${Buffer.from(deviceBundle.outputFiles[0].text).toString("base64")}`
+);
+
+test("keyboard lift excludes the part the host already took by shrinking the frame", () => {
+  const phone = (keyboard) => ({ insets: { top: 47, right: 0, bottom: 34, left: 0 }, keyboard });
+  const open = { width: 390, height: 844 };
+  const closed = deviceLayout(phone(0), open, null);
+  assert.deepEqual(closed.openFrame, open);
+  // Full-height frame: the keyboard covers the frame's bottom 336 px.
+  assert.equal(deviceLayout(phone(336), open, closed.openFrame).keyboard, 336);
+  // The iOS app shrinks the frame by the keyboard and still reports it.
+  assert.equal(deviceLayout(phone(336), { width: 390, height: 508 }, open).keyboard, 0);
+  // A partial shrink leaves the rest of the keyboard over the frame.
+  assert.equal(deviceLayout(phone(336), { width: 390, height: 744 }, open).keyboard, 236);
+  // After a rotation the closed height is unknown, so the frame is not assumed shrunk.
+  assert.equal(deviceLayout(phone(200), { width: 844, height: 300 }, open).keyboard, 200);
+  // A frame that opened with the keyboard already up has no closed height either.
+  assert.equal(deviceLayout(phone(336), { width: 390, height: 508 }, null).keyboard, 336);
+});
+
+test("home-indicator room applies only while the keyboard is closed", () => {
+  const frame = { width: 390, height: 844 };
+  const insets = { top: 47, right: 0, bottom: 34, left: 0 };
+  assert.equal(deviceLayout({ insets, keyboard: 0 }, frame, null).insetBottom, 34);
+  assert.equal(deviceLayout({ insets, keyboard: 336 }, frame, frame).insetBottom, 0);
+  assert.equal(deviceLayout(undefined, frame, null).insetBottom, 0);
+});
+
+test("an open dialogue stays above the keyboard's overlap with the frame", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    const device = (keyboard) => ({
+      formFactor: "phone",
+      pointer: "coarse",
+      insets: { top: 47, right: 0, bottom: 34, left: 0 },
+      keyboard,
+    });
+    await page.evaluate((value) => __device(value), device(0));
+    await panel.getByRole("button", { name: "New change", exact: true }).click();
+    const create = panel.getByRole("dialog").getByRole("button", { name: "Create", exact: true });
+    const dialog = panel.getByRole("dialog");
+    await create.waitFor();
+    const closedHeight = Math.round((await dialog.boundingBox()).height);
+    // The host leaves the frame full height and reports the keyboard over its bottom 336 px.
+    await page.evaluate((value) => __device(value), device(336));
+    await page.waitForFunction(() => {
+      const frame = document.querySelector("iframe").contentDocument;
+      const button = [...frame.querySelectorAll("dialog[open] button")].find(
+        (item) => item.textContent === "Create",
+      );
+      return button && button.getBoundingClientRect().bottom <= 844 - 336;
+    });
+    // The host then shrinks the frame above the keyboard without a new report.
+    await page.evaluate(() => {
+      document.querySelector("iframe").style.height = "508px";
+    });
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector("iframe")
+          .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "0px",
+    );
+    const box = await create.boundingBox();
+    assert.ok(box.y + box.height <= 508);
+    assert.equal(Math.round((await dialog.boundingBox()).height), closedHeight);
+  });
+});
 
 async function withPanel(run) {
   const [html, js] = await Promise.all([
