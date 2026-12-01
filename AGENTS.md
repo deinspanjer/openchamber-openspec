@@ -30,18 +30,22 @@
   `src/panel/client.ts` uses the SDK service bridge, never direct CLI execution or browser HTTP.
   `src/panel/controller.ts` owns the board's context, selection, read scheduling, and workflow
   actions. `src/panel/resources.ts` retains reads by directory, root, planning target, and change.
-- Current-chat workflow actions prepare unsent drafts except **archive**, which writes through the
-  service. **Run in new worktree** sends its prompt through the SDK. Confirmed **archive all**
-  writes through the service and starts a recovery session only for failures.
+- Board cards, the board detail and Work Status cards take their actions from `stageActions` in
+  `src/panel/workflows.ts` and render them with `mountPrimaryAction`. Current-chat workflow actions
+  prepare unsent drafts except **archive** and **archive without sync**, which write through the
+  service. **apply in new worktree** (`startWorktreeApply` in `src/panel/worktree.ts`) sends its
+  prompt through the SDK. Confirmed **archive all** writes through the service and starts a
+  recovery session only for failures.
 - Views own mounted DOM and SDK UI handles. Dispose their handles; theme changes and ordinary
   refreshes must not replace the search or detail shells and lose focus, caret, or scroll position.
 - `src/contracts.ts` validates the private protocol; `src/model.ts` derives stages. `src/service.ts`
   starts the host-managed service. `src/service/http.ts` owns authentication and request bounds;
   `src/service/openspec.ts` owns scoped CLI translation and safe paths; `src/service/cli.ts` runs
   processes.
-- `/validate` runs only for the Work Status **validate** chip. It uses the selected change's root
-  and planning identity. The focus handoff stores one target for 30 seconds. The `focus` service
-  event signals that a target is pending; only a matching directory can claim it with `GET /focus`.
+- `/validate` runs only when the user chooses **validate**, on any surface. It uses the selected
+  change's root and planning identity. The focus handoff stores one target for 30 seconds. The
+  `focus` service event signals that a target is pending; only a matching directory can claim it
+  with `GET /focus`.
 - `/workflows` reads the global profile via `openspec config list --json`, without planning scope.
   The section falls back to core workflows if the read fails.
 - `/pending-archives` compares local archives with the checkout's base ref. Unavailable Git,
@@ -82,6 +86,10 @@
   **Settings > Extensions**; confirm **Enabled**. Reloading the iframe does not restart the service.
 - The OpenChamber browser tool cannot inspect the extension iframe. Use Playwright in its own
   browser against the running host, for example `uv run --with playwright python <script>`.
+- Open a session with `/?session=<id>` on the host's web address. The client first pages through
+  every project's sessions, so wait up to a minute for it. When both installs run, scope frame
+  lookups to the **Work status** sidebar and the section's title, such as **OpenSpec (dev)**.
+  Composer drafts belong to the browser client, so a headless draft never reaches the user's window.
 - Ask the user before a check creates real sessions or worktrees.
 
 ## Releasing

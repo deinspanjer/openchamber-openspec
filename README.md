@@ -41,16 +41,32 @@ The board's help button opens the OpenSpec quickstart. For ~ x2 faster loads, ru
 Use **Changes** to work on active changes, **Archived** to read past changes' dates and task counts,
 and **Specs** to read the project's main OpenSpec specs. **Archived** requires OpenSpec 2.x.
 
-Board actions follow the workflows you select with `openspec config profile`. Planning changes offer
-**ff** if configured, then **continue** if configured, or **propose**. Completed changes offer
-**verify** only if you configure that workflow. Run `openspec update` after changing the profile to
-install the selected skills.
+Board cards, the board detail and Work Status cards show the same actions. Each shows its stage's
+main action; select **⌄** beside it for the others. The actions follow the workflows you select with
+`openspec config profile`:
+
+| Stage              | Main action                                                             | **⌄** menu                                                             |
+| ------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Planning           | **ff** if configured, else **continue** if configured, else **propose** | **validate**, once the change has delta specs                          |
+| Ready, In Progress | **apply**, prepared in the current chat                                 | **apply in new worktree**, **validate**, **reconcile with main specs** |
+| Complete           | **archive**                                                             | **archive without sync**, **sync only**, **validate**, **verify**      |
+
+**validate**, **sync only** and **reconcile with main specs** need delta specs, so they are hidden
+for a change that skips specs. **reconcile with main specs** needs the **update** workflow, and
+**verify** needs the **verify** workflow. Run `openspec update` after changing the profile to
+install the selected skills. All actions except **archive**, **archive without sync**, **Run in new
+worktree** and **validate** prepare unsent drafts. **reconcile with main specs** asks the agent to
+compare the change's delta specs with the current main specs, which other changes may have updated
+since. It revises only the change.
+
+**validate** runs OpenSpec validation. Work Status shows the result in a flyout and the board detail
+lists it below the documents. A board card shows a summary toast. For the full report, run
+`openspec validate <change> --type change --json`.
 
 Archiving from the extension requires OpenSpec 2.0 or later. **archive** syncs specs and archives
-the change directly from the board or Work Status. The board detail's archive menu also offers
-**archive without sync**. If a normal archive fails, the extension prepares an unsent recovery
-prompt. **archive all** processes completed changes one at a time and opens a recovery session only
-for failures.
+the change directly. **archive without sync** archives it without updating the main specs. If a
+normal archive fails, the extension prepares an unsent recovery prompt. **archive all** processes
+completed changes one at a time and opens a recovery session only for failures.
 
 To create a change, enter its name. Record its purpose in the proposal. Goals already recorded on
 older changes remain visible.
@@ -66,23 +82,20 @@ the current checkout's OpenSpec changes, those choices appear first with a **Mod
 checkout** icon. Nothing is tracked until you select a change.
 
 Expand **Tasks:** to see up to five tasks around the current task. Select a task title to read its
-description. The workflow chips follow the change's stage and the profile set by
-`openspec config profile`. Optional workflows such as **ff** and **verify** appear when configured.
-Run `openspec update` after changing the profile to install the configured skills. If the CLI cannot
-report the profile, the section uses the core workflows. Except for **archive**, workflow chips
-prepare drafts without sending them. **validate** runs OpenSpec validation and previews the result.
-For the full report, run `openspec validate <change> --type change --json`.
+description. Each card shows its stage's actions, as listed under
+[Browse changes and specs](#browse-changes-and-specs). If the CLI cannot report the profile, the
+section uses the core workflows.
 
 The footer contains **＋ Track a change**, **new** (when configured), **board**, and **Refresh**.
 **board** opens the board without changing its current view. To open a specific change, select its
 name and then **Open in board**. A tracked archive stays visible until it reaches the checkout's
 base. The section also refreshes when the shown session or one of its subagents finishes a turn. On
-touch screens, chips are 28px tall with 8px gaps, while the board keeps 44px touch targets.
+touch screens, action buttons are 28px tall with 8px gaps, while the board keeps 44px touch targets.
 
 ## Planning across worktrees
 
 Commit your `openspec/` directory and worktrees pick up changes through Git like any other file.
-**Run in new worktree** starts from your project's default base, so commit the change there first.
+**apply in new worktree** starts from your project's default base, so commit the change there first.
 
 Optionally, to share uncommitted planning between worktrees, use your project's setup hook to link
 each worktree's `openspec/` to the main checkout's. The board follows the link but does not create

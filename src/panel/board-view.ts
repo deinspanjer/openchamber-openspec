@@ -1,7 +1,8 @@
 import { mountButton, mountProgress, mountSearchField, mountTabs } from "@openchamber/sdk/ui";
 import type { ArchivedChange, SpecEntry, Workflow } from "../contracts.js";
 import type { DerivedChange } from "../model.js";
-import { stages, workflowLabel } from "./workflow.js";
+import { stages } from "./workflow.js";
+import { stageActions } from "./workflows.js";
 import { mountPrimaryAction, type PrimaryIntent } from "./primary-action.js";
 import { mountHelpButton } from "./help-button.js";
 import { addButtonIcon } from "./button-icon.js";
@@ -21,7 +22,7 @@ export type BoardCard = {
   unavailable: boolean;
   open: () => void;
   pending?: boolean;
-  action: (intent: PrimaryIntent | "verify" | "explore") => void;
+  action: (intent: PrimaryIntent) => void;
 };
 export type BoardState = {
   directory: string | null;
@@ -316,10 +317,6 @@ export function mountBoardView(
       progressRoot: HTMLElement;
       progress: ReturnType<typeof mountProgress>;
       action: ReturnType<typeof mountPrimaryAction>;
-      explore: ReturnType<typeof mountButton>;
-      exploreRoot: HTMLElement;
-      verify: ReturnType<typeof mountButton>;
-      verifyRoot: HTMLElement;
       status: HTMLElement;
       current: BoardCard;
     }
@@ -347,21 +344,6 @@ export function mountBoardView(
       actionRoot.className = "card-actions";
       const id = item.change.id;
       const action = mountPrimaryAction(actionRoot);
-      const exploreRoot = document.createElement("span");
-      const explore = mountButton(exploreRoot, {
-        label: "explore",
-        variant: "secondary",
-        size: "sm",
-        onClick: () => cards.get(id)?.current.action("explore"),
-      });
-      const verifyRoot = document.createElement("span");
-      const verify = mountButton(verifyRoot, {
-        label: "verify",
-        variant: "secondary",
-        size: "sm",
-        onClick: () => cards.get(id)?.current.action("verify"),
-      });
-      actionRoot.prepend(exploreRoot, verifyRoot);
       title.addEventListener("click", () => cards.get(id)?.current.open());
       const status = document.createElement("p");
       status.className = "stale-label";
@@ -376,10 +358,6 @@ export function mountBoardView(
         progressRoot,
         progress,
         action,
-        explore,
-        exploreRoot,
-        verify,
-        verifyRoot,
         status,
         current: item,
       };
@@ -396,18 +374,16 @@ export function mountBoardView(
       value: change.totalTasks ? Math.round((100 * change.completedTasks) / change.totalTasks) : 0,
       label: `${change.completedTasks} of ${change.totalTasks} tasks complete`,
     });
+    const { primary, items } = stageActions(change, workflows);
     entry.action.update({
       id: change.id,
       stage: change.stage,
-      workflow: workflowLabel(change.stage, workflows),
+      workflow: primary,
+      items,
       disabled: item.unavailable,
       pending: item.pending,
       action: item.action,
     });
-    entry.explore.update({ disabled: item.unavailable });
-    entry.exploreRoot.hidden = change.stage !== "planning";
-    entry.verifyRoot.hidden = change.stage !== "complete" || !workflows.has("verify");
-    entry.verify.update({ disabled: item.unavailable });
     entry.status.hidden = !item.stale && !item.unavailable;
     if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
     else if (item.stale)
@@ -492,8 +468,6 @@ export function mountBoardView(
       for (const [id, entry] of cards) {
         if (ids.has(id)) continue;
         entry.action.dispose();
-        entry.explore.dispose();
-        entry.verify.dispose();
         entry.progress.dispose();
         entry.areas.dispose();
         entry.node.remove();
@@ -548,8 +522,6 @@ export function mountBoardView(
       noticesMounted.forEach((handle) => handle.dispose());
       for (const entry of cards.values()) {
         entry.action.dispose();
-        entry.explore.dispose();
-        entry.verify.dispose();
         entry.progress.dispose();
         entry.areas.dispose();
       }

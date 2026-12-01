@@ -19,7 +19,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
     "clean": "node -e \"for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })\"",
-    "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js --define:__OPENSPEC_PANEL_SURFACE__=\\\"plugin:openspec-board\\\""
+    "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js --define:__OPENSPEC_PANEL_SURFACE__=\\\"plugin:openspec-board\\\" --define:__OPENSPEC_PANEL_ID__=\\\"openspec-board\\\""
   },
   "openchamber": {
     "apiVersion": 1,

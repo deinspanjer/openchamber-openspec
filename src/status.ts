@@ -21,11 +21,14 @@ import { applyDevice } from "./panel/device.js";
 import { findProject } from "./panel/project.js";
 import {
   actionPrompt,
+  archiveDiagnostic,
   archiveFallbackPrompt,
   newChangePrompt,
   planningPrompt,
+  reconcilePrompt,
   syncPrompt,
 } from "./panel/prompts.js";
+import { mountPrimaryAction, type PrimaryIntent } from "./panel/primary-action.js";
 import { createStatusCache, type DisplayCard } from "./panel/status-cache.js";
 import {
   appendTrackedChange,
@@ -34,7 +37,8 @@ import {
   updateTrackedChanges,
 } from "./panel/tracked-change.js";
 import { stageLabel } from "./panel/workflow.js";
-import { cardChips, loadWorkflows } from "./panel/workflows.js";
+import { loadWorkflows, offersAction, stageActions } from "./panel/workflows.js";
+import { startWorktreeApply, worktreeKey } from "./panel/worktree.js";
 
 declare const __OPENSPEC_PANEL_SURFACE__: string;
 
@@ -90,6 +94,7 @@ let workflows: ReadonlySet<Workflow> | undefined;
 let refreshWorkflows = false;
 let contextRead: ReturnType<typeof setTimeout> | undefined;
 const validNames = { has: isChangeName };
+const worktreePending = new Set<string>();
 let selection: {
   eligible: Set<string>;
   saved: string[] | null;
@@ -557,16 +562,36 @@ function mountTrackedCard(id: string) {
   const actions = document.createElement("div");
   actions.className = "card-actions";
   let scope: Scope | null = null;
-  let chips: ReturnType<typeof cardChips> | null = null;
   let archivePending = false;
-  async function archiveChange(target: Scope, changeId: string) {
+  let validating = false;
+  let disposedCard = false;
+  let validationData: ValidationFlyout | null = null;
+  const action = mountPrimaryAction(actions, "xs");
+  const offFit = fitMenuInFrame(action.element);
+  function syncAction() {
+    if (!change || !workflows) return;
+    const { primary, items } = stageActions(change, workflows);
+    action.update({
+      id: change.id,
+      stage: change.stage,
+      workflow: primary,
+      items,
+      disabled: false,
+      pending:
+        change.stage === "complete"
+          ? archivePending
+          : !!scope && worktreePending.has(worktreeKey(scope, change.id)),
+      action: run,
+    });
+  }
+  async function archiveChange(target: Scope, changeId: string, skipSpecs: boolean) {
     if (archivePending) return;
     const current = captureContext();
     const capturedSession = sessionId;
     archivePending = true;
-    primary.update({ disabled: true });
+    syncAction();
     try {
-      const result = await client.archive(target, changeId);
+      const result = await client.archive(target, changeId, { skipSpecs });
       if (!current()) return;
       if (result.outcome === "archived") {
         read();
@@ -575,6 +600,11 @@ function mountTrackedCard(id: string) {
           message: result.warnings.length
             ? `Archived ${changeId} with warnings: ${result.warnings.join("; ")}`
             : `Archived ${changeId}.`,
+        });
+      } else if (skipSpecs) {
+        await host.toast({
+          kind: "error",
+          message: `Couldn't confirm archive of ${changeId} without sync: ${archiveDiagnostic(result.output)}`,
         });
       } else {
         await preparePrompt(
@@ -597,81 +627,75 @@ function mountTrackedCard(id: string) {
       );
     } finally {
       archivePending = false;
-      if (current()) primary.update({ disabled: false });
+      if (current()) syncAction();
     }
   }
-  const primary = mountButton(actions, {
-    label: "",
-    size: "xs",
-    onClick: () => {
-      if (!change || !chips) return;
-      if (chips.primary === "archive") {
-        if (scope) void archiveChange(scope, change.id);
-        return;
-      }
-      const text =
-        chips.primary === "ff" || chips.primary === "continue"
-          ? planningPrompt(change, chips.primary)
-          : actionPrompt(change, "primary");
-      void preparePrompt(change.id, text, captureContext());
-    },
-  });
-  const secondaryRoot = document.createElement("span");
-  const syncRoot = document.createElement("span");
-  actions.append(secondaryRoot, syncRoot);
-  const secondary = mountButton(secondaryRoot, {
-    label: "",
-    size: "xs",
-    variant: "secondary",
-    onClick: () => {
-      if (change && chips?.secondary)
-        void preparePrompt(change.id, actionPrompt(change, chips.secondary), captureContext());
-    },
-  });
-  const sync = mountButton(syncRoot, {
-    label: "sync",
-    size: "xs",
-    variant: "secondary",
-    onClick: () => {
-      if (change) void preparePrompt(change.id, syncPrompt(change), captureContext());
-    },
-  });
+  function validate() {
+    if (!change || !scope || validating) return;
+    const captured = captureContext();
+    const current = () => captured() && !disposedCard && change !== null;
+    const plan = scope;
+    validating = true;
+    void client
+      .validate(plan, id)
+      .then(async (result) => {
+        // A host popover closes on any frame resize, including the shrink after the menu closed.
+        await frameSettled;
+        if (!current()) return;
+        validationData = validationFlyout(id, result);
+        validationAnchor.update();
+        validationAnchor.open();
+        if (!validationAnchor.isOpen()) validationAnchor.reset();
+      })
+      .catch((caught: unknown) =>
+        showError(current, caught, "Could not validate the OpenSpec change."),
+      )
+      .finally(() => {
+        validating = false;
+      });
+  }
+  function run(intent: PrimaryIntent) {
+    const target = change;
+    if (!target || !scope || !workflows) return;
+    if (!offersAction(target, workflows, intent)) return;
+    if (intent === "archive" || intent === "skip-specs") {
+      void archiveChange(scope, target.id, intent === "skip-specs");
+      return;
+    }
+    if (intent === "validate") {
+      validate();
+      return;
+    }
+    if (intent === "worktree") {
+      const captured = captureContext();
+      const stage = target.stage;
+      void startWorktreeApply({
+        host,
+        client,
+        scope,
+        change: target,
+        current: () => captured() && !disposedCard && change?.id === id && change.stage === stage,
+        pending: worktreePending,
+        changed: () => {
+          if (!disposedCard) syncAction();
+        },
+      });
+      return;
+    }
+    const text =
+      intent === "ff" || intent === "continue"
+        ? planningPrompt(target, intent)
+        : intent === "reconcile"
+          ? reconcilePrompt(target)
+          : intent === "sync"
+            ? syncPrompt(target)
+            : actionPrompt(target, intent === "verify" ? "verify" : "primary");
+    void preparePrompt(target.id, text, captureContext());
+  }
   const validationInline = document.createElement("div");
   validationInline.hidden = true;
-  const validateRoot = document.createElement("span");
-  actions.append(validateRoot);
-  let validationData: ValidationFlyout | null = null;
-  let validating = false;
-  let disposedCard = false;
-  const validate = mountButton(validateRoot, {
-    label: "validate",
-    size: "xs",
-    variant: "secondary",
-    onClick: () => {
-      if (!change || !scope || validating) return;
-      const captured = captureContext();
-      const current = () => captured() && !disposedCard && change !== null;
-      const plan = scope;
-      validating = true;
-      void client
-        .validate(plan, id)
-        .then((result) => {
-          if (!current()) return;
-          validationData = validationFlyout(id, result);
-          validationAnchor.update();
-          validationAnchor.open();
-          if (!validationAnchor.isOpen()) validationAnchor.reset();
-        })
-        .catch((caught: unknown) =>
-          showError(current, caught, "Could not validate the OpenSpec change."),
-        )
-        .finally(() => {
-          validating = false;
-        });
-    },
-  });
   const validationAnchor = mountFlyout(
-    validateRoot.querySelector("button")!,
+    action.element,
     validationInline,
     () => validationData,
     () => {
@@ -746,11 +770,7 @@ function mountTrackedCard(id: string) {
       }
       change = card.change;
       nameAnchor.update();
-      chips = cardChips(change, workflows!);
-      primary.update({ label: chips.primary, disabled: archivePending });
-      secondary.update({ label: chips.secondary ?? "" });
-      secondaryRoot.hidden = chips.secondary === null;
-      syncRoot.hidden = !chips.sync;
+      syncAction();
       updateProgress(change);
 
       const next = card.tasks.find((task) => !task.done) ?? card.tasks.at(-1) ?? null;
@@ -791,7 +811,8 @@ function mountTrackedCard(id: string) {
       validationAnchor.dispose();
       currentTask.dispose();
       for (const { title } of taskRows.values()) title.dispose();
-      for (const handle of [primary, secondary, sync, validate, retry]) handle.dispose();
+      offFit();
+      for (const handle of [action, retry]) handle.dispose();
       element.remove();
     },
   };
@@ -1053,7 +1074,7 @@ function renderFlyout(container: HTMLElement, data: Flyout, context: FlyoutConte
 }
 
 function mountFlyout(
-  button: HTMLButtonElement,
+  button: HTMLElement,
   inline: HTMLElement,
   getData: () => Flyout | null,
   onReset?: () => void,
@@ -1107,7 +1128,7 @@ function mountFlyout(
             if (id === openedId) reset();
           });
       });
-  // Validation clicks must reach the chip even when the SDK would treat a tap as a toggle.
+  // Clicks must reach the action control even when the SDK would treat a tap as a toggle.
   if (onReset) button.addEventListener("click", reset, true);
   else button.addEventListener("click", onClick);
   return {
@@ -1155,6 +1176,74 @@ function mountFlyout(
       if (onReset) button.removeEventListener("click", reset, true);
       else button.removeEventListener("click", onClick);
     },
+  };
+}
+
+/** Resolves once the frame has shrunk after a menu released its reserved height. */
+let frameSettled: Promise<void> = Promise.resolve();
+
+/**
+ * The SDK menu is a fixed popup inside this frame, so the host never grows the frame for it, and
+ * the popup closes on any window resize. When an opened menu would be clipped, close it, reserve
+ * the height it needs, and reopen it once the host has resized the frame.
+ */
+function fitMenuInFrame(wrapper: HTMLElement) {
+  const trigger = wrapper.querySelector<HTMLButtonElement>(".primary-action-menu button")!;
+  let reopening = false;
+  let cancel: (() => void) | undefined;
+  const release = () => {
+    cancel?.();
+    cancel = undefined;
+    if (!panelRoot.style.minHeight) return;
+    panelRoot.style.minHeight = "";
+    frameSettled = new Promise((resolve) => {
+      const done = () => {
+        removeEventListener("resize", done);
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, 500);
+      addEventListener("resize", done);
+    });
+  };
+  const observer = new MutationObserver(() => {
+    if (trigger.getAttribute("aria-expanded") !== "true") {
+      if (!reopening) release();
+      return;
+    }
+    if (reopening) {
+      reopening = false;
+      return;
+    }
+    const popup = wrapper.querySelector<HTMLElement>('[role="menu"]');
+    if (!popup) return;
+    const rect = popup.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= innerHeight) return;
+    const needed = Math.ceil(trigger.getBoundingClientRect().bottom + 4 + rect.height + 8);
+    reopening = true;
+    trigger.click();
+    panelRoot.style.minHeight = `${needed}px`;
+    const reopen = () => {
+      cancel?.();
+      cancel = undefined;
+      if (wrapper.isConnected && !trigger.disabled) trigger.click();
+      else reopening = false;
+    };
+    const onResize = () => {
+      if (innerHeight >= needed) reopen();
+    };
+    const timer = setTimeout(reopen, 500);
+    addEventListener("resize", onResize);
+    cancel = () => {
+      clearTimeout(timer);
+      removeEventListener("resize", onResize);
+    };
+  });
+  observer.observe(trigger, { attributes: true, attributeFilter: ["aria-expanded"] });
+  return () => {
+    observer.disconnect();
+    if (trigger.getAttribute("aria-expanded") === "true" || reopening) release();
+    reopening = false;
   };
 }
 

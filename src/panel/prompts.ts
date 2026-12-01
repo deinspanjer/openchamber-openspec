@@ -1,14 +1,9 @@
 import { GUEST_COMPOSE_TEXT_MAX } from "@openchamber/sdk";
 import type { DerivedChange } from "../model.js";
 
-export function actionPrompt(
-  change: DerivedChange,
-  intent: "primary" | "verify" | "explore",
-): string {
+export function actionPrompt(change: DerivedChange, intent: "primary" | "verify"): string {
   const target = `OpenSpec change "${change.id}"`;
   const goal = change.goal?.trim() ? `\nGoal: ${change.goal}` : "";
-  if (intent === "explore")
-    return `Use your skill tool to load and invoke the openspec-explore skill for ${target}.${goal}\n\nInvestigate the purpose, relevant code, options and trade-offs for ${target}. Discuss findings without file changes or implementation.`;
   if (change.stage === "planning")
     return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}\n\nInspect ${target}'s status and preserve existing decisions. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`;
   if (change.stage === "ready" || change.stage === "progress") {
@@ -23,8 +18,25 @@ export function actionPrompt(
   throw new Error("Complete changes are archived through the service.");
 }
 
+export function reconcilePrompt(change: Pick<DerivedChange, "id" | "goal">): string {
+  const target = `OpenSpec change "${change.id}"`;
+  const goal = change.goal?.trim() ? `\nGoal: ${change.goal}` : "";
+  return `Use your skill tool to load and invoke the openspec-update-change skill for ${target}.${goal}\n\nCompare ${target}'s delta specs with the current main specs they modify; other changes may have synced or archived since it was written. Keep edits from the main specs that are compatible with this change, ask me about any conflicting intent, and revise this change's artefacts, including design and tasks where affected. Leave the main specs and code unchanged.`;
+}
+
 export function syncPrompt(change: Pick<DerivedChange, "id">): string {
   return `Use your skill tool to load and invoke the openspec-sync-specs skill for OpenSpec change "${change.id}".\n\nReport what you synced without archiving the change.`;
+}
+
+/** The CLI's first JSON status message, or its raw output. */
+export function archiveDiagnostic(output: string): string {
+  try {
+    const issue = JSON.parse(output)?.status?.[0]?.message;
+    if (typeof issue === "string") return issue;
+  } catch {
+    // Not all CLI failures have JSON diagnostics.
+  }
+  return output;
 }
 
 export type ArchiveFailure = { change: string; command: string; output: string };
