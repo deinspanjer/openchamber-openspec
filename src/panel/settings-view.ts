@@ -86,67 +86,119 @@ export function mountSettings(
       tooltipsSwitch.update({ checked: value });
     })
     .catch(() => {});
-  const telemetryRoot = document.createElement("div");
   tooltipRoot.querySelector("button")!.setAttribute("aria-label", "Tooltips");
-  let telemetry = true;
   let directory: string | null = null;
   let generation = 0;
-  const telemetrySwitch = mountSwitch(telemetryRoot, {
-    label: "OpenSpec telemetry",
-    description:
-      "Send anonymous usage data to the OpenSpec maintainers. Environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off.",
-    checked: true,
-    disabled: true,
-    onChange: (enabled) => {
-      if (!directory) return;
-      const captured = directory;
-      const started = generation;
-      const previous = telemetry;
-      let observed = true;
-      telemetry = enabled;
-      telemetrySwitch.update({ checked: enabled, disabled: true });
-      void client
-        .telemetry(captured, enabled)
-        .then(
-          (value) => {
-            if (started !== generation) return;
-            telemetry = value;
-            notify("success", "Telemetry setting saved.");
-          },
-          async (caught: unknown) => {
-            if (started !== generation) return;
-            if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-              observed = false;
-              try {
-                const value = await client.telemetry(captured);
-                if (started !== generation) return;
-                telemetry = value;
-                observed = true;
-                notify("info", "The current telemetry setting was read after an uncertain save.");
-              } catch {
-                if (started === generation)
+  // A switch for a setting the service reads and writes. A write whose outcome is unknown is
+  // reconciled by one fresh read; until that succeeds the switch stays disabled.
+  function serviceSwitch(options: {
+    label: string;
+    name: string;
+    description: (value: boolean) => string;
+    access: (directory: string, enabled?: boolean) => Promise<boolean>;
+  }) {
+    const root = document.createElement("div");
+    const sentence = options.name[0]!.toUpperCase() + options.name.slice(1);
+    let value = true;
+    const paint = (disabled: boolean) =>
+      handle.update({ checked: value, disabled, description: options.description(value) });
+    const handle = mountSwitch(root, {
+      label: options.label,
+      description: options.description(value),
+      checked: value,
+      disabled: true,
+      onChange: (enabled) => {
+        if (!directory) return;
+        const captured = directory;
+        const started = generation;
+        const previous = value;
+        let observed = true;
+        value = enabled;
+        handle.update({ checked: enabled, disabled: true });
+        void options
+          .access(captured, enabled)
+          .then(
+            (saved) => {
+              if (started !== generation) return;
+              value = saved;
+              notify("success", `${sentence} setting saved.`);
+            },
+            async (caught: unknown) => {
+              if (started !== generation) return;
+              if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+                observed = false;
+                try {
+                  const current = await options.access(captured);
+                  if (started !== generation) return;
+                  value = current;
+                  observed = true;
                   notify(
-                    "error",
-                    "Outcome is unresolved; telemetry could not be observed. Reopen settings to read it before another attempt.",
+                    "info",
+                    `The current ${options.name} setting was read after an uncertain save.`,
                   );
+                } catch {
+                  if (started === generation)
+                    notify(
+                      "error",
+                      `Outcome is unresolved; ${options.name} could not be observed. Reopen settings to read it before another attempt.`,
+                    );
+                }
+                return;
               }
-              return;
-            }
-            telemetry = previous;
-            notify(
-              "error",
-              caught instanceof Error ? caught.message : "Telemetry could not be saved.",
-            );
+              value = previous;
+              notify(
+                "error",
+                caught instanceof Error ? caught.message : `${sentence} could not be saved.`,
+              );
+            },
+          )
+          .finally(() => {
+            if (started === generation) paint(!observed);
+          });
+      },
+    });
+    root.querySelector("button")!.setAttribute("aria-label", options.label);
+    return {
+      root,
+      disable: () => handle.update({ disabled: true }),
+      read(started: number, captured: string) {
+        void options.access(captured).then(
+          (current) => {
+            if (started !== generation) return;
+            value = current;
+            paint(false);
           },
-        )
-        .finally(() => {
-          if (started === generation)
-            telemetrySwitch.update({ checked: telemetry, disabled: !observed });
-        });
-    },
+          (caught: unknown) => {
+            if (started === generation)
+              notify(
+                "error",
+                caught instanceof Error
+                  ? caught.message
+                  : `${sentence} could not be read. Reopen settings to try again.`,
+              );
+          },
+        );
+      },
+      dispose: () => handle.dispose(),
+    };
+  }
+  const telemetrySwitch = serviceSwitch({
+    label: "OpenSpec telemetry",
+    name: "telemetry",
+    description: () =>
+      "Send anonymous usage data to the OpenSpec maintainers. This global setting also applies in your terminal, where environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off. OpenChamber does not pass those variables to the board.",
+    access: (captured, enabled) => client.telemetry(captured, enabled),
+  });
+  const boardTelemetrySwitch = serviceSwitch({
+    label: "Skip telemetry for the board's own CLI calls",
+    name: "board telemetry",
+    description: (skipped) =>
+      skipped
+        ? "On: the board's own OpenSpec commands send no telemetry, even when OpenSpec telemetry is on. Your terminal is unaffected. Saved in this extension."
+        : "Off: the board's own OpenSpec commands follow the OpenSpec telemetry setting. Saved in this extension.",
+    access: (captured, enabled) => client.boardTelemetry(captured, enabled),
   });
   const versionTitle = document.createElement("h3");
-  telemetryRoot.querySelector("button")!.setAttribute("aria-label", "OpenSpec telemetry");
   versionTitle.textContent = "About";
   const aboutRoot = document.createElement("section");
   aboutRoot.className = "settings-about section-stack";
@@ -195,7 +247,7 @@ export function mountSettings(
     onClick: () => dialog.close(),
   });
   closeRoot.querySelector("button")!.setAttribute("aria-label", "Close settings");
-  preferences.append(tooltipRoot, telemetryRoot);
+  preferences.append(tooltipRoot, telemetrySwitch.root, boardTelemetrySwitch.root);
   aboutRoot.append(versionTitle, aboutAlert, versions);
   body.append(project, preferences, aboutRoot);
   const actions = document.createElement("footer");
@@ -229,25 +281,12 @@ export function mountSettings(
     cli.update({
       value: directory ? "Loading version…" : "Select a project to read OpenSpec settings.",
     });
-    telemetrySwitch.update({ disabled: true });
+    telemetrySwitch.disable();
+    boardTelemetrySwitch.disable();
     if (!directory) return;
     const captured = directory;
-    void client.telemetry(captured).then(
-      (value) => {
-        if (started !== generation) return;
-        telemetry = value;
-        telemetrySwitch.update({ checked: value, disabled: false });
-      },
-      (caught: unknown) => {
-        if (started === generation)
-          notify(
-            "error",
-            caught instanceof Error
-              ? caught.message
-              : "Telemetry could not be read. Reopen settings to try again.",
-          );
-      },
-    );
+    telemetrySwitch.read(started, captured);
+    boardTelemetrySwitch.read(started, captured);
     void client.settingsVersion(captured).then(
       (value) => {
         if (started !== generation) return;
@@ -288,6 +327,7 @@ export function mountSettings(
       setup.dispose();
       tooltipsSwitch.dispose();
       telemetrySwitch.dispose();
+      boardTelemetrySwitch.dispose();
       cli.dispose();
       extension.dispose();
       versionLinks.forEach((link) => link.dispose());

@@ -30,7 +30,7 @@ export type CommandRunner = (
   directory: string,
   args: string[],
   remainingMs?: number,
-  options?: { json?: boolean },
+  options?: { json?: boolean; optOutTelemetry?: boolean },
 ) => Promise<CliResult>;
 
 const preSpawnRejections = new WeakSet<ServiceError>();
@@ -297,6 +297,8 @@ export async function runOpenSpec(
     json?: boolean;
     env?: NodeJS.ProcessEnv;
     platform?: NodeJS.Platform;
+    /** Set OPENSPEC_TELEMETRY=0 for this child only; the service's own environment is unchanged. */
+    optOutTelemetry?: boolean;
   } = {},
 ): Promise<CliResult> {
   const deadline = Date.now() + Math.min(COMMAND_TIMEOUT_MS, remainingMs);
@@ -313,7 +315,10 @@ export async function runOpenSpec(
         directory,
         options.binary ?? "openspec",
         options.json === false ? args : [...args, "--json"],
-        options.env,
+        // Telemetry opt-out applies to this child only; the service's own environment is unchanged.
+        options.optOutTelemetry
+          ? { ...(options.env ?? process.env), OPENSPEC_TELEMETRY: "0" }
+          : options.env,
         options.platform,
       ),
       new Promise<undefined>((complete) => {

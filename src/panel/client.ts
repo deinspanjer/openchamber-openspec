@@ -225,6 +225,10 @@ export function createClient(host: HostClient) {
       enabled === undefined
         ? decode(await request("/settings/telemetry", { directory }), telemetryValue)
         : mutation("/settings/telemetry", { directory, enabled }, telemetryValue),
+    boardTelemetry: async (directory: string, enabled?: boolean): Promise<boolean> =>
+      enabled === undefined
+        ? decode(await request("/settings/board-telemetry", { directory }), telemetryValue)
+        : mutation("/settings/board-telemetry", { directory, enabled }, telemetryValue),
     settingsVersion: async (directory: string) =>
       decode(await request("/settings/version", { directory }), decodeSettingsVersion),
     list: async (

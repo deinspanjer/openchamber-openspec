@@ -1120,6 +1120,93 @@ test("telemetry reads unset as on and writes false and true without an OpenSpec 
   }
 });
 
+async function withTelemetryProbe(run) {
+  const root = await mkdtemp(join(tempDirectory, "openspec-board-telemetry-"));
+  const script = join(root, "fake-cli");
+  const saved = process.env.OPENSPEC_TELEMETRY;
+  delete process.env.OPENSPEC_TELEMETRY;
+  try {
+    await writeFile(
+      script,
+      `#!/usr/bin/env node
+process.stdout.write(JSON.stringify({ telemetry: { enabled: true }, child: process.env.OPENSPEC_TELEMETRY ?? null }));
+`,
+    );
+    await chmod(script, 0o700);
+    const seen = [];
+    const runner = async (directory, args, remaining, options) => {
+      const result = await runOpenSpec(directory, args, remaining, { ...options, binary: script });
+      seen.push(result.value.child);
+      return result;
+    };
+    const service = (dataDir, body) =>
+      withService(
+        async (url) => {
+          const post = async (path, extra = {}) =>
+            (
+              await fetch(`${url}${path}`, {
+                method: "POST",
+                headers: { authorization: "Bearer test-token" },
+                body: JSON.stringify({ directory: root, ...extra }),
+              })
+            ).json();
+          await body(post);
+        },
+        runner,
+        { dataDir },
+      );
+    await run({ root, seen, service });
+  } finally {
+    if (saved === undefined) delete process.env.OPENSPEC_TELEMETRY;
+    else process.env.OPENSPEC_TELEMETRY = saved;
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("board CLI children opt out of telemetry only while the board-only mode is on", async () => {
+  await withTelemetryProbe(async ({ seen, service }) => {
+    await service(undefined, async (post) => {
+      assert.deepEqual(await post("/settings/board-telemetry"), { enabled: true });
+      await post("/settings/telemetry");
+      assert.deepEqual(await post("/settings/board-telemetry", { enabled: false }), {
+        enabled: false,
+      });
+      await post("/settings/telemetry");
+      assert.equal(
+        (await post("/settings/board-telemetry", { enabled: "no" })).error.code,
+        "BAD_REQUEST",
+      );
+    });
+    assert.deepEqual(seen, ["0", null]);
+    assert.equal(process.env.OPENSPEC_TELEMETRY, undefined, "the service keeps its own setting");
+  });
+});
+
+test("board-only telemetry mode survives a service restart and defaults on", async () => {
+  await withTelemetryProbe(async ({ root, seen, service }) => {
+    const dataDir = join(root, "data");
+    await mkdir(dataDir);
+    await service(dataDir, async (post) => {
+      assert.deepEqual(await post("/settings/board-telemetry", { enabled: false }), {
+        enabled: false,
+      });
+    });
+    await service(dataDir, async (post) => {
+      assert.deepEqual(await post("/settings/board-telemetry"), { enabled: false });
+      await post("/settings/telemetry");
+      await post("/settings/board-telemetry", { enabled: true });
+    });
+    await service(dataDir, async (post) => {
+      await post("/settings/telemetry");
+    });
+    await writeFile(join(dataDir, "settings.json"), "{not json");
+    await service(dataDir, async (post) => {
+      assert.deepEqual(await post("/settings/board-telemetry"), { enabled: true });
+    });
+    assert.deepEqual(seen, [null, "0"]);
+  });
+});
+
 test("settings version preserves reported update commands and legacy install route cannot run CLI", async () => {
   const root = await mkdtemp(join(tempDirectory, "openspec-version-"));
   let command;
