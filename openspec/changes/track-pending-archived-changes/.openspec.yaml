@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-01
+goal: Keep an archived tracked change in Work Status until its archive lands on the
+  base branch.

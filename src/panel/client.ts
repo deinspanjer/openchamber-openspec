@@ -4,6 +4,7 @@ import {
   decodeListing,
   decodeSummaries,
   decodeArchived,
+  decodePendingArchives,
   decodeMetadata,
   decodeDocuments,
   decodeVersion,
@@ -178,6 +179,14 @@ export function createClient(host: HostClient) {
       if (value.root !== scope.root || value.planning !== scope.planning)
         throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
       return value;
+    },
+    pendingArchives: async (scope: Scope, changes: string[]) => {
+      const value = decode(
+        await request("/pending-archives", { ...scoped(scope), changes }),
+        decodePendingArchives,
+      );
+      checkScope(scope, value);
+      return value.changes;
     },
     archivedDocuments: async (scope: Scope, change: string) =>
       decode(await request("/archived/documents", { ...scoped(scope), change }), decodeDocuments),

@@ -1,4 +1,4 @@
-import { isChangeName, type Artifact } from "./model.js";
+import { isChangeName, type Artifact, type PendingArchive } from "./model.js";
 
 export type Context = { directory: string; root: string; planning: string };
 export function decodePlanning(value: unknown): string {
@@ -122,6 +122,26 @@ export function decodeListing(value: unknown): {
     planningRoot: string(input.planningRoot),
     changes,
   };
+}
+
+export function decodePendingArchives(value: unknown): {
+  root: string;
+  planning: string;
+  changes: PendingArchive[];
+} {
+  const input = record(value);
+  if (!Array.isArray(input.changes)) throw new Error("Invalid pending archives.");
+  const changes = input.changes.map((item) => {
+    const entry = decodeListingEntry(item);
+    const name = string(record(item).name);
+    if (name !== entry.id && !/^\d{4}-\d{2}-\d{2}-$/.test(name.slice(0, -entry.id.length)))
+      throw new Error("Invalid archive name.");
+    if (!name.endsWith(entry.id)) throw new Error("Invalid archive name.");
+    return { ...entry, name };
+  });
+  if (new Set(changes.map((item) => item.id)).size !== changes.length)
+    throw new Error("Duplicate change.");
+  return { root: string(input.root), planning: decodePlanning(input.planning), changes };
 }
 
 export function decodeMetadata(value: unknown): Metadata {

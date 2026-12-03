@@ -15,7 +15,8 @@ import {
   type ListingEntry,
   type ChangeMetadata,
 } from "../contracts.js";
-import { isChangeName } from "../model.js";
+import { isChangeName, MAX_ARCHIVE_LOOKUP, pendingArchivesById } from "../model.js";
+import { pendingArchiveNames } from "./git.js";
 import {
   runOpenSpec,
   isUnsupportedPreSpawn,
@@ -39,6 +40,7 @@ export function createOpenSpecAdapter(
   remove: typeof rm = rm,
   beforeMutation: () => void = () => {},
   metadataWrites = new Map<string, Promise<void>>(),
+  gitBinary = "git",
 ) {
   async function noRoot(
     directory: string,
@@ -769,6 +771,63 @@ export function createOpenSpecAdapter(
     return { ok: true, value: { root: current.root, planning: current.planning, changes } };
   }
 
+  async function pendingArchives(
+    directory: string,
+    expectedRoot: string,
+    requested: unknown,
+    deadline: number,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    if (
+      !Array.isArray(requested) ||
+      !requested.length ||
+      requested.length > MAX_ARCHIVE_LOOKUP ||
+      !requested.every((item) => typeof item === "string" && isChangeName(item))
+    )
+      return failure(serviceError("BAD_CHANGE", "Change names are invalid."));
+    const changes = new Set(requested as string[]);
+    validDirectory(directory);
+    validDirectory(expectedRoot);
+    const archivedAs = (name: string) =>
+      changes.has(name) || (/^\d{4}-\d{2}-\d{2}-/.test(name) && changes.has(name.slice(11)));
+    const planned = await planningScope(expectedRoot, expectedPlanning);
+    const done = (entries: ListingEntry[]): CliResult => ({
+      ok: true,
+      value: {
+        root: planned.root,
+        planning: planned.planning,
+        changes: pendingArchivesById(entries.map(({ id, ...counts }) => ({ name: id, ...counts }))),
+      },
+    });
+    // Most links that leave the listing were never archived here (deleted changes, worktree names
+    // that are not changes). A folder check spares the CLI and Git for them.
+    let folders: string[] = [];
+    try {
+      folders = await readdir(join(planned.planningRoot, "changes", "archive"));
+    } catch (caught) {
+      const code = (caught as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw caught;
+    }
+    if (!folders.some(archivedAs)) return done([]);
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const entries = (await archivedListing(directory, current)).filter((entry) =>
+      archivedAs(entry.id),
+    );
+    const names = await pendingArchiveNames(
+      await realpath(directory),
+      current.root,
+      current.planningRoot,
+      entries.map((entry) => entry.id),
+      deadline,
+      gitBinary,
+    );
+    await planningScope(current.root, current.planning);
+    // Without Git the section cannot tell landed archives apart; keep the pre-Git behaviour.
+    if (names === null) return done([]);
+    const pending = new Set(names);
+    return done(entries.filter((entry) => pending.has(entry.id)));
+  }
+
   async function archivedFiles(changeRoot: string): Promise<Document[]> {
     const documents: Document[] = [];
     let entries = 0;
@@ -1259,6 +1318,7 @@ export function createOpenSpecAdapter(
     createChange,
     deleteChange,
     archived,
+    pendingArchives,
     archivedDocuments,
     archivedDocument,
     metadata,

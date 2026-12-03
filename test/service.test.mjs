@@ -434,6 +434,98 @@ test("archived listing and documents decode real CLI and reject stale names and 
   });
 });
 
+async function archiveFixture(root, id, date) {
+  await fixtureChange(root, id, `Goal for ${id}`);
+  await writeFile(join(root, "openspec", "changes", id, "tasks.md"), "- [x] Done\n- [ ] Open\n");
+  await mkdir(join(root, "openspec", "changes", "archive"), { recursive: true });
+  await rename(
+    join(root, "openspec", "changes", id),
+    join(root, "openspec", "changes", "archive", `${date}-${id}`),
+  );
+}
+
+// Fixture Git must not follow a hook's inherited GIT_DIR into the checkout under test.
+const fixtureGitEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("GIT_")),
+);
+
+async function pendingArchiveIds(url, root, change) {
+  const value = await (
+    await fetch(`${url}/pending-archives`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-token" },
+      body: JSON.stringify({ directory: root, expectedRoot: root, changes: [change] }),
+    })
+  ).json();
+  return value.changes?.map((entry) => entry.id) ?? value;
+}
+
+test("pending archives stay pending until their folder reaches the base branch", async () => {
+  await withProjects(async (root) => {
+    const git = (...args) =>
+      runFixtureCommand(
+        "git",
+        ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args],
+        { cwd: root, env: fixtureGitEnv },
+      );
+    await git("init", "-q", "-b", "main");
+    await git("add", "-A");
+    await git("commit", "-q", "--no-gpg-sign", "-m", "base");
+    await git("checkout", "-q", "-b", "work");
+    await archiveFixture(root, "branch-change", "2026-11-02");
+    await git("add", "-A");
+    await git("commit", "-q", "--no-gpg-sign", "-m", "branch");
+    await archiveFixture(root, "loose-change", "2026-11-03");
+    await withService(async (url) => {
+      assert.deepEqual(await pendingArchiveIds(url, root, "branch-change"), ["branch-change"]);
+      assert.deepEqual(await pendingArchiveIds(url, root, "loose-change"), ["loose-change"]);
+      await git("checkout", "-q", "main");
+      await git("merge", "-q", "--ff-only", "work");
+      assert.deepEqual(await pendingArchiveIds(url, root, "branch-change"), []);
+    });
+  });
+});
+
+test("pending archives report none without Git or outside a repository", async () => {
+  await withProjects(async (root) => {
+    await archiveFixture(root, "loose-change", "2026-11-03");
+    await withService(async (url) => {
+      assert.deepEqual(await pendingArchiveIds(url, root, "loose-change"), []);
+    });
+    await runFixtureCommand("git", ["init", "-q"], { cwd: root, env: fixtureGitEnv });
+    await withService(
+      async (url) => {
+        assert.deepEqual(await pendingArchiveIds(url, root, "loose-change"), []);
+      },
+      undefined,
+      { gitBinary: join(root, "missing-git") },
+    );
+  });
+});
+
+test("pending archives skip the CLI and Git for a link with no archive folder", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-unarchived-link-"));
+  const calls = [];
+  try {
+    await mkdir(join(root, "openspec", "changes", "archive", "2026-11-03-other-change"), {
+      recursive: true,
+    });
+    await withService(
+      async (url) => {
+        assert.deepEqual(await pendingArchiveIds(url, root, "feature-branch"), []);
+        assert.deepEqual(calls, []);
+      },
+      async (_directory, args) => {
+        calls.push(args[0]);
+        return { ok: true, value: { root: { path: root }, changes: [] } };
+      },
+      { gitBinary: join(root, "missing-git") },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async (t) => {
   await withProjects(async (root) => {
     await fixtureChange(root, "editable", "Original");

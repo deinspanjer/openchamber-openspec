@@ -81,6 +81,7 @@ export function createOpenSpecService(
     now?: () => number;
     /** The service's own data folder, where the board-only telemetry opt-out is kept. */
     dataDir?: string;
+    gitBinary?: string;
   } = {},
 ) {
   const boardTelemetry = createBoardTelemetry(options.dataDir);
@@ -133,6 +134,7 @@ export function createOpenSpecService(
         options.remove,
         beforeMutation,
         metadataWrites,
+        options.gitBinary,
       );
       let bodyTimer: NodeJS.Timeout | undefined;
       const body = await Promise.race([
@@ -249,16 +251,21 @@ export function createOpenSpecService(
             ? settingsNotify()
             : path === "/settings/board-telemetry"
               ? boardTelemetrySetting()
-            : path === "/project/config" || path === "/project/config/document"
-              ? adapter.projectConfig(
-                  directory,
-                  root(),
-                  planning(),
-                  path === "/project/config/document",
-                )
-              : undefined;
+              : path === "/project/config" || path === "/project/config/document"
+                ? adapter.projectConfig(
+                    directory,
+                    root(),
+                    planning(),
+                    path === "/project/config/document",
+                  )
+                : undefined;
+      const pendingWork =
+        path === "/pending-archives"
+          ? adapter.pendingArchives(directory, root(), body.changes, deadline, expectedPlanning)
+          : undefined;
       const extraWork =
         bridgeWork ??
+        pendingWork ??
         (path === "/archived"
           ? adapter.archived(directory, root(), expectedPlanning)
           : path === "/archived/documents"
