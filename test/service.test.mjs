@@ -3365,7 +3365,7 @@ test("delete removes only a listed active change after checking its original roo
   });
 });
 
-async function archiveFixture(
+async function cliArchiveFixture(
   directory,
   name,
   { tasks = "- [x] Done\n", requirement = "Login" } = {},
@@ -3404,7 +3404,7 @@ async function archiveRequest(url, directory, change, extra = {}) {
 
 test("archive syncs specs and archives a complete change through the real CLI", async () => {
   await withProjects(async (directory) => {
-    await archiveFixture(directory, "add-login");
+    await cliArchiveFixture(directory, "add-login");
     await withService(async (url) => {
       const { status, value } = await archiveRequest(url, directory, "add-login");
       assert.equal(status, 200);
@@ -3427,7 +3427,7 @@ test("archive syncs specs and archives a complete change through the real CLI", 
 
 test("archive without sync leaves the main specs untouched", async () => {
   await withProjects(async (directory) => {
-    await archiveFixture(directory, "tidy-docs");
+    await cliArchiveFixture(directory, "tidy-docs");
     await withService(async (url) => {
       const { value } = await archiveRequest(url, directory, "tidy-docs", { skipSpecs: true });
       assert.equal(value.outcome, "archived");
@@ -3440,8 +3440,8 @@ test("archive without sync leaves the main specs untouched", async () => {
 
 test("archive refuses unlisted and unfinished changes without running the CLI archive", async () => {
   await withProjects(async (directory) => {
-    await archiveFixture(directory, "half-done", { tasks: "- [x] Done\n- [ ] Pending\n" });
-    await archiveFixture(directory, "no-tasks", { tasks: "No checklist yet.\n" });
+    await cliArchiveFixture(directory, "half-done", { tasks: "- [x] Done\n- [ ] Pending\n" });
+    await cliArchiveFixture(directory, "no-tasks", { tasks: "No checklist yet.\n" });
     const calls = [];
     await withService(
       async (url) => {
@@ -3472,7 +3472,7 @@ test("archive refuses unlisted and unfinished changes without running the CLI ar
 
 test("archive returns the CLI's refusal as failed evidence and keeps the change active", async () => {
   await withProjects(async (directory) => {
-    await archiveFixture(directory, "add-login");
+    await cliArchiveFixture(directory, "add-login");
     await mkdir(join(directory, "openspec", "specs", "auth"), { recursive: true });
     const mainSpec = join(directory, "openspec", "specs", "auth", "spec.md");
     const existing =

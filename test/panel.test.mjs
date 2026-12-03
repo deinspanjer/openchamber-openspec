@@ -287,11 +287,11 @@ function hostHtml(status = false, attach = false) {
     window.__failToast = () => { failToast = true; };
     const archiveModes = {};
     let holdArchive = false;
-    const pendingArchives = [];
+    const heldArchives = [];
     window.__archiveMode = (id, mode) => { archiveModes[id] = mode; };
     window.__holdArchive = () => { holdArchive = true; };
-    window.__releaseArchive = () => { holdArchive = false; pendingArchives.splice(0).forEach((finish) => finish()); };
-    window.__releaseOneArchive = () => pendingArchives.shift()?.();
+    window.__releaseArchive = () => { holdArchive = false; heldArchives.splice(0).forEach((finish) => finish()); };
+    window.__releaseOneArchive = () => heldArchives.shift()?.();
     let holdStart = false;
     let startResult = { sessionId: "archive-session", directory, sent: "sent", linked: true };
     let startError = null;
@@ -607,7 +607,7 @@ function hostHtml(status = false, attach = false) {
               send({ outcome: "archived", archivedAs: "2026-01-01-" + body.change, warnings: mode === "warned" ? ["auth - REMOVED requirement already absent"] : [] });
             }
           };
-          if (holdArchive) pendingArchives.push(finish); else finish();
+          if (holdArchive) heldArchives.push(finish); else finish();
         }
         else send({ error: { code: "UNEXPECTED", message: path } }, 500);
         return;
