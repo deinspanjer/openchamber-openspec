@@ -1,6 +1,6 @@
 {
   "name": "openchamber-openspec",
-  "version": "1.4.0-rc.1",
+  "version": "1.4.0-rc.1-dre.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -37,6 +37,12 @@
         "mobile": true
       },
       "page": true,
+      "statusSection": {
+        "entry": "panel/status.html",
+        "title": "OpenSpec",
+        "height": 160,
+        "requiresProject": true
+      },
       "attach": {
         "mode": "dialog",
         "entry": "panel/attach.html"

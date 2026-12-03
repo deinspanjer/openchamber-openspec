@@ -1,10 +1,10 @@
 "use strict";
 (() => {
-  // node_modules/@openchamber/sdk/dist/api-version.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/api-version.js
   var OPENCHAMBER_SDK_CHANNEL = "openchamber.sdk";
   var OPENCHAMBER_SDK_API_VERSION = 1;
 
-  // node_modules/@openchamber/sdk/dist/scrollbar-style.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/scrollbar-style.js
   var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
   var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -64,15 +64,15 @@
   }
   var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-  // node_modules/@openchamber/sdk/dist/workspace.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/workspace.js
   var GUEST_STORAGE_KEY_MAX = 128;
   var GUEST_STORAGE_VALUE_BYTES = 65536;
 
-  // node_modules/@openchamber/sdk/dist/shells.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/shells.js
   var GUEST_SHELL_ID_MAX = 128;
   var GUEST_SHELL_OUTPUT_TAIL_MAX = 65536;
 
-  // node_modules/@openchamber/sdk/dist/microphone.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/microphone.js
   var GUEST_MICROPHONE_SAMPLE_RATE_MIN = 8e3;
   var GUEST_MICROPHONE_SAMPLE_RATE_MAX = 192e3;
   var GUEST_MICROPHONE_OPEN_TIMEOUT_MS = 12e4;
@@ -117,7 +117,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/status-controls.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/status-controls.js
   var GUEST_STATUS_CONTROLS_MAX = 4;
   var GUEST_STATUS_CONTROL_ID = /^[a-z][a-z0-9-]{0,39}$/;
   var GUEST_STATUS_CONTROL_LABEL_MAX = 60;
@@ -160,12 +160,12 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/manifest.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/manifest.js
   var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
   var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
   var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-  // node_modules/@openchamber/sdk/dist/session-events.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/session-events.js
   var GUEST_SESSION_EVENT_TYPES = [
     "turn-finished",
     "turn-failed",
@@ -179,11 +179,11 @@
   var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
   var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-  // node_modules/@openchamber/sdk/dist/service-host.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/service-host.js
   var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
   var MENTIONS_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/file-editor.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/file-editor.js
   var GUEST_FILE_EDITOR_CONTENT_MAX = 2e7;
   var GUEST_FILE_EDITOR_VERSION_MAX = 256;
   var fileEditorPayloadSize = (value) => "bytes" in value ? value.bytes.byteLength : value.content.length;
@@ -202,7 +202,7 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/popover.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/popover.js
   var GUEST_POPOVER_ID = /^[A-Za-z0-9_-]{1,80}$/;
   var GUEST_POPOVER_COORDINATE_MAX = 1e5;
   var GUEST_POPOVER_WIDTH_MIN = 160;
@@ -245,7 +245,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/contract.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
@@ -464,7 +464,7 @@
     return wire;
   };
 
-  // node_modules/@openchamber/sdk/dist/host.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
   var HostRequestError = class extends Error {
@@ -1546,7 +1546,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/service-providers.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/service-providers.js
   var BROWSER_CONTROL_ACTIONS = [
     "browser.open",
     "browser.snapshot",
@@ -1568,11 +1568,11 @@
   var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
   var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/service-surface.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/service-surface.js
   var SURFACE_CONTROLLERS = ["none", "agent", "user"];
   var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
-  // node_modules/@openchamber/sdk/dist/ui/theme.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/theme.js
   var TOKEN_VARS = [
     ["--oc-bg", "background"],
     ["--oc-elevated", "elevated"],
@@ -1662,7 +1662,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/style.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/style.js
   var OC_ALIAS = {
     "surface-background": "bg",
     "surface-elevated": "elevated",
@@ -1973,7 +1973,7 @@ ${GUEST_SCROLLBAR_CSS}
 ${UI_SIZE_CSS}
 ${GUEST_UI_LOOK_CSS}`;
 
-  // node_modules/@openchamber/sdk/dist/ui/dom.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
   var clearNode = (node) => {
     while (node.firstChild) {
@@ -2032,7 +2032,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/button.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/button.js
   var ring = () => {
     const spinner = document.createElement("span");
     spinner.className = "oc-sdk-spinner-ring";
@@ -2080,7 +2080,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/field.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/field.js
   var mountTextField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2128,7 +2128,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/icons.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/icons.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ICON_PATH = {
     search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
@@ -2154,7 +2154,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return node;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/search.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/search.js
   var mountSearchField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2215,7 +2215,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/navigation.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/navigation.js
   var navigationKey = (event, axis = "vertical") => {
     const [next, previous] = axis === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
     if (event.key === next || event.ctrlKey && event.key.toLowerCase() === "n")
@@ -2249,7 +2249,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return target?.id ?? null;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/option.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/option.js
   var optionId = (uid, id) => `${uid}-${id ?? ""}`;
   var createOption = (uid, role, spec, on) => {
     const node = button("oc-sdk-option");
@@ -2290,7 +2290,7 @@ ${GUEST_UI_LOOK_CSS}`;
     container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/popup.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/popup.js
   var placePopup = (popup, trigger) => {
     const rect = trigger.getBoundingClientRect();
     popup.style.minWidth = `${Math.round(rect.width)}px`;
@@ -2329,7 +2329,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/checkbox.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/checkbox.js
   var mountToggle = (root2, initial, role) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2372,7 +2372,7 @@ ${GUEST_UI_LOOK_CSS}`;
   };
   var mountSwitch = (root2, initial) => mountToggle(root2, initial, "switch");
 
-  // node_modules/@openchamber/sdk/dist/ui/tabs.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/tabs.js
   var mountTabs = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2432,7 +2432,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/badge.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/badge.js
   var applyTone = (node, tone2) => {
     setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
   };
@@ -2457,7 +2457,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/banner.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/banner.js
   var mountBanner = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2503,7 +2503,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/progress.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/progress.js
   var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
   var mountProgress = (root2, initial) => {
     ensureStyle(UI_CSS);
@@ -2552,7 +2552,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/menu.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/menu.js
   var actions = (items) => items.filter((item) => !("separator" in item));
   var menuCount = 0;
   var mountMenu = (root2, initial) => {
@@ -2700,6 +2700,8 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   var workflowSkills = [
     "openspec-propose",
+    "openspec-ff-change",
+    "openspec-continue-change",
     "openspec-explore",
     "openspec-apply-change",
     "openspec-update-change",
@@ -2707,7 +2709,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "openspec-archive-change"
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
-  var discoveredSkills = [...workflowSkills, ...configSkills];
+  var bulkArchiveSkill = "openspec-bulk-archive-change";
+  var discoveredSkills = [...workflowSkills, ...configSkills, bulkArchiveSkill];
   var documentKey = (artifactId, selector) => JSON.stringify([artifactId, selector]);
   function record(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data.");
@@ -2716,6 +2719,19 @@ ${GUEST_UI_LOOK_CSS}`;
   function string(value) {
     if (typeof value !== "string" || !value.length) throw new Error("Invalid string.");
     return value;
+  }
+  var archiveCommand = (change, skipSpecs) => `openspec archive "${change}" --yes${skipSpecs ? " --skip-specs" : ""} --json`;
+  function decodeArchiveResult(value) {
+    const result = record(value);
+    if (result.outcome === "archived" && Array.isArray(result.warnings))
+      return {
+        outcome: "archived",
+        archivedAs: string(result.archivedAs),
+        warnings: result.warnings.map(string)
+      };
+    if (result.outcome === "failed")
+      return { outcome: "failed", command: string(result.command), output: string(result.output) };
+    throw new Error("Invalid archive result.");
   }
   function count(value) {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
@@ -2750,6 +2766,21 @@ ${GUEST_UI_LOOK_CSS}`;
       planningRoot: string(input.planningRoot),
       changes
     };
+  }
+  function decodePendingArchives(value) {
+    const input = record(value);
+    if (!Array.isArray(input.changes)) throw new Error("Invalid pending archives.");
+    const changes = input.changes.map((item) => {
+      const entry = decodeListingEntry(item);
+      const name = string(record(item).name);
+      if (name !== entry.id && !/^\d{4}-\d{2}-\d{2}-$/.test(name.slice(0, -entry.id.length)))
+        throw new Error("Invalid archive name.");
+      if (!name.endsWith(entry.id)) throw new Error("Invalid archive name.");
+      return { ...entry, name };
+    });
+    if (new Set(changes.map((item) => item.id)).size !== changes.length)
+      throw new Error("Duplicate change.");
+    return { root: string(input.root), planning: decodePlanning(input.planning), changes };
   }
   function decodeMetadata(value) {
     const input = record(value);
@@ -2819,7 +2850,20 @@ ${GUEST_UI_LOOK_CSS}`;
     const skills = names(input.skills);
     if (skills.some((skill) => !discoveredSkills.includes(skill)) || new Set(skills).size !== skills.length)
       throw new Error("Invalid skills.");
-    return { location: input.location, skills };
+    return {
+      location: input.location,
+      skills,
+      profile: decodeProfile(input.profile)
+    };
+  }
+  function decodeProfile(value) {
+    if (value === null) return null;
+    const input = record(value);
+    const name = string(input.name);
+    const workflows2 = names(input.workflows);
+    if ([name, ...workflows2].some((item) => item.length > 64) || workflows2.length > 64 || new Set(workflows2).size !== workflows2.length)
+      throw new Error("Invalid profile.");
+    return { name, workflows: workflows2 };
   }
   function boundedString(value, limit = 4096) {
     const result = string(value);
@@ -3076,9 +3120,13 @@ ${GUEST_UI_LOOK_CSS}`;
         const value = record2(await request("/settings/notify", { directory, key }));
         if (value.notified !== true) throw invalid();
       },
-      setBoardRequest: async (scope, requestId, action) => mutation("/board-request", { ...boardScope(scope), requestId, ...action }, (value) => {
-        if (record2(value).requestId !== requestId) throw invalid();
-      }),
+      setBoardRequest: async (scope, requestId, action, options = {}) => mutation(
+        "/board-request",
+        { ...boardScope(scope), requestId, ...action, ...options },
+        (value) => {
+          if (record2(value).requestId !== requestId) throw invalid();
+        }
+      ),
       claimBoardRequest: async (scope) => mutation("/board-request/claim", boardScope(scope), (value) => {
         const item = record2(value);
         if (item.request === null) return null;
@@ -3096,6 +3144,14 @@ ${GUEST_UI_LOOK_CSS}`;
         if (value.root !== scope.root || value.planning !== scope.planning)
           throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
         return value;
+      },
+      pendingArchives: async (scope, changes) => {
+        const value = decode(
+          await request("/pending-archives", { ...scoped(scope), changes }),
+          decodePendingArchives
+        );
+        checkScope(scope, value);
+        return value.changes;
       },
       archivedDocuments: async (scope, change) => decode(await request("/archived/documents", { ...scoped(scope), change }), decodeDocuments),
       archivedDocument: async (scope, change, artifactId, selector) => {
@@ -3120,6 +3176,7 @@ ${GUEST_UI_LOOK_CSS}`;
         if (record2(value).root !== directory) throw invalid();
       }),
       telemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/telemetry", { directory }), telemetryValue) : mutation("/settings/telemetry", { directory, enabled: enabled2 }, telemetryValue),
+      boardTelemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/board-telemetry", { directory }), telemetryValue) : mutation("/settings/board-telemetry", { directory, enabled: enabled2 }, telemetryValue),
       settingsVersion: async (directory) => decode(await request("/settings/version", { directory }), decodeSettingsVersion),
       list: async (directory, expectedRoot, expectedPlanning) => {
         const value = await request("/changes", {
@@ -3223,6 +3280,26 @@ ${GUEST_UI_LOOK_CSS}`;
             "Creation outcome is unknown.",
             "unknown"
           );
+      },
+      /**
+       * Archives through the CLI. Refusals before dispatch throw; any result after dispatch that does
+       * not confirm the archive, including an unknown outcome, is returned as `failed` evidence.
+       */
+      archive: async (scope, change, { skipSpecs = false } = {}) => {
+        try {
+          return decode(
+            await request("/archive", { ...scoped(scope), change, skipSpecs }),
+            decodeArchiveResult
+          );
+        } catch (caught) {
+          const uncertain = caught instanceof ServiceRequestError && (caught.outcome === "unknown" || caught.code === "BAD_SERVICE_DATA") || caught instanceof HostRequestError && ["REQUEST_FAILED", "HOST_TIMEOUT", "RESPONSE_TOO_LARGE"].includes(caught.code);
+          if (!uncertain) throw caught;
+          return {
+            outcome: "failed",
+            command: archiveCommand(change, skipSpecs),
+            output: `The archive outcome is unknown: ${caught.message}`
+          };
+        }
       },
       delete: async (scope, change) => {
         let value;
@@ -3379,14 +3456,44 @@ ${GUEST_UI_LOOK_CSS}`;
     progress: ["apply", "verify", "update"],
     complete: ["archive", "verify"]
   };
+  var candidates = {
+    planning: ["propose", "ff", "continue", "explore"],
+    ready: workflows.ready,
+    progress: workflows.progress,
+    complete: workflows.complete
+  };
   var workflowSkills2 = {
     propose: "openspec-propose",
+    ff: "openspec-ff-change",
+    continue: "openspec-continue-change",
     explore: "openspec-explore",
     apply: "openspec-apply-change",
     update: "openspec-update-change",
     verify: "openspec-verify-change",
     archive: "openspec-archive-change"
   };
+  function availableWorkflows(skills) {
+    const profile = skills?.profile;
+    if (!skills || !profile) return null;
+    return new Set(
+      Object.keys(workflowSkills2).filter(
+        (workflow) => profile.workflows.includes(workflow) || skills.skills.includes(workflowSkills2[workflow])
+      )
+    );
+  }
+  function stageWorkflows(stage, available) {
+    if (!available) return workflows[stage];
+    const offered = candidates[stage].filter((workflow) => available.has(workflow));
+    return offered.length ? offered : workflows[stage];
+  }
+  function offeredSkills(available) {
+    const stages2 = Object.keys(workflows);
+    return [
+      ...new Set(
+        stages2.flatMap((stage) => stageWorkflows(stage, available).map((w) => workflowSkills2[w]))
+      )
+    ];
+  }
 
   // src/panel/tooltips.ts
   var enabled = true;
@@ -3442,7 +3549,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
     arrow.addEventListener("click", capture, true);
     const labelPopup = () => {
-      menuRoot.querySelector('[role="menu"]')?.setAttribute("aria-label", `Run ${props?.label ?? ""} in`);
+      menuRoot.querySelector('[role="menu"]')?.setAttribute("aria-label", props?.menuLabel ?? `Run ${props?.label ?? ""} in`);
     };
     menuRoot.addEventListener("click", labelPopup);
     return {
@@ -3455,7 +3562,7 @@ ${GUEST_UI_LOOK_CSS}`;
         });
         menu.update({ variant: next.variant ?? "default", items: next.items });
         arrow.disabled = !!next.disabled;
-        arrow.setAttribute("aria-label", `Run ${next.label} in`);
+        arrow.setAttribute("aria-label", next.menuLabel ?? `Run ${next.label} in`);
         tooltip(mainRoot.querySelector("button"), next.tooltip);
         tooltip(arrow, next.tooltip);
       },
@@ -3471,6 +3578,7 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/primary-action.ts
+  var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
   function mountPrimaryAction(root2) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
@@ -3487,7 +3595,7 @@ ${GUEST_UI_LOOK_CSS}`;
         opened = null;
         if (!captured || !state || state.disabled || state.pending || captured.id !== state.id || captured.stage !== state.stage)
           return;
-        const intent = workflows[captured.stage].slice(1).flatMap(
+        const intent = stageWorkflows(captured.stage, captured.available).slice(1).flatMap(
           (workflow) => workflowDestinations(workflow).map(
             (destination) => `${workflow}:${destination}`
           )
@@ -3509,8 +3617,11 @@ ${GUEST_UI_LOOK_CSS}`;
     return {
       update(next) {
         state = next;
-        const order = workflows[next.stage].slice(0, 1);
-        if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
+        const offered = stageWorkflows(next.stage, next.available);
+        const order = offered.slice(0, 1);
+        const hasMore = offered.length > 1;
+        if (!hasMore) moreRoot.remove();
+        else if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
         for (const [workflow, control] of controls)
           if (!order.includes(workflow)) {
             control.handle.dispose();
@@ -3524,34 +3635,44 @@ ${GUEST_UI_LOOK_CSS}`;
             control = { root: target, handle: mountWorkflowButton(target) };
             controls.set(workflow, control);
           }
-          const label = workflow[0].toUpperCase() + workflow.slice(1);
+          const label = actionLabel(workflow);
           const destinations = workflowDestinations(workflow);
-          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          const direct = workflow === "archive";
+          const hint = direct ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat or worktree." : `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          const off = next.disabled || next.pending;
           control.handle.update({
             label,
-            variant: workflow === workflows[next.stage][0] ? "default" : "secondary",
+            variant: workflow === offered[0] ? "default" : "secondary",
             tooltip: hint,
-            disabled: next.disabled || next.pending,
+            menuLabel: direct ? "More archive actions" : `Run ${label} in`,
+            disabled: off,
             identity: JSON.stringify([next.id, next.stage, next.action]),
             activate: () => next.action(`${workflow}:current`),
-            items: destinations.filter((destination) => destination !== "current").map((destination) => ({
-              id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
-              disabled: next.disabled || next.pending
-            })),
+            items: [
+              ...direct ? [
+                { id: "skip-specs", label: "Archive without sync", disabled: off },
+                { separator: true }
+              ] : [],
+              ...destinations.filter((destination) => destination !== "current").map((destination) => ({
+                id: destination,
+                label: destination === "chat" ? "New chat" : "New worktree",
+                disabled: off
+              }))
+            ],
             select: (id) => {
+              if (direct && id === "skip-specs") return next.action("archive:skip-specs");
               const destination = destinations.find((item) => item !== "current" && item === id);
               if (destination) next.action(`${workflow}:${destination}`);
             }
           });
-          const position = index + 1;
+          const position = index + (hasMore ? 1 : 0);
           if (root2.children[position] !== control.root)
             root2.insertBefore(control.root, root2.children[position] ?? null);
         }
         const items = [];
-        for (const workflow of workflows[next.stage].slice(1)) {
+        for (const workflow of offered.slice(1)) {
           if (items.length) items.push({ separator: true });
-          const label = workflow[0].toUpperCase() + workflow.slice(1);
+          const label = actionLabel(workflow);
           for (const destination of workflowDestinations(workflow)) {
             const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
             items.push({
@@ -3809,7 +3930,7 @@ ${GUEST_UI_LOOK_CSS}`;
   var release_features_default = {
     boardFiltering: false,
     projectAuthoring: false,
-    workStatus: false
+    workStatus: true
   };
 
   // src/panel/worktree.ts
@@ -3949,17 +4070,17 @@ ${GUEST_UI_LOOK_CSS}`;
       forChange(change) {
         if (!scope) return null;
         const captured = scope;
-        const candidates = sessions.filter(
+        const candidates2 = sessions.filter(
           (session2) => activityState(session2) && session2.items.some((item) => {
             const data = item.data;
             return data && typeof data === "object" && !Array.isArray(data) && data.kind !== "project" && data.directory === captured.directory && data.root === captured.root && data.planning === captured.planning && data.change === change && data.collection === "active";
           })
         );
         const priority = { failed: 0, waiting: 1, running: 2 };
-        candidates.sort(
+        candidates2.sort(
           (a, b) => priority[activityState(a)] - priority[activityState(b)] || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id)
         );
-        const session = candidates[0];
+        const session = candidates2[0];
         return session ? { sessionId: session.id, title: session.title, state: activityState(session) } : null;
       },
       dispose() {
@@ -4105,12 +4226,13 @@ ${GUEST_UI_LOOK_CSS}`;
     root2.classList.add("oc-sdk", "oc-sdk-field");
     root2.prepend(row);
   }
-  function skillGuidance(skills, custom) {
-    if (!skills) return "";
-    const missing = [...new Set(Object.values(workflowSkills2))].filter(
+  function skillGuidance(value, custom) {
+    if (!value) return "";
+    const skills = value.skills;
+    const missing = offeredSkills(availableWorkflows(value)).filter(
       (skill) => !skills.includes(skill)
     );
-    const core = missing.length ? `Missing core skills: ${missing.join(", ")}. Run \`openspec config profile\`, then \`openspec update\`.` : "";
+    const core = missing.length ? `Missing workflow skills: ${missing.join(", ")}. Run \`openspec config profile\`, then \`openspec update\`.` : "";
     const extra = custom && !skills.includes(custom) ? `Missing custom skill: ${custom}. Custom config skills are not supplied by those core commands.` : "";
     return [core, extra].filter(Boolean).join("\n");
   }
@@ -4337,7 +4459,7 @@ ${GUEST_UI_LOOK_CSS}`;
           disabled: item.unavailable,
           pending: item.pending,
           action: item.action,
-          skills: currentSkills
+          available: currentAvailable
         });
       entry.actionRoot.hidden = !!item.archived;
       entry.status.hidden = !item.stale && !item.unavailable;
@@ -4347,7 +4469,7 @@ ${GUEST_UI_LOOK_CSS}`;
         entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
       return entry.node;
     }
-    let currentSkills = null;
+    let currentAvailable = null;
     return {
       get scrollTop() {
         return body.scrollTop;
@@ -4361,7 +4483,7 @@ ${GUEST_UI_LOOK_CSS}`;
       update(state) {
         projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
         projectRoot.hidden = !state.canCreate;
-        currentSkills = state.skills ?? null;
+        currentAvailable = state.available ?? null;
         newChange.update({ disabled: !state.canCreate });
         archive.update({ disabled: !state.canArchive, loading: state.archivePending });
         if (searchValue !== state.search) {
@@ -4449,7 +4571,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   }
 
-  // node_modules/marked/lib/marked.esm.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/marked/lib/marked.esm.js
   function I() {
     return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
   }
@@ -5772,7 +5894,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var Rn = T.parse;
   var Tn = R.lex;
 
-  // node_modules/dompurify/dist/purify.es.mjs
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/dompurify/dist/purify.es.mjs
   function _OverloadYield(e, d) {
     this.v = e, this.k = d;
   }
@@ -8611,7 +8733,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             disabled: state.unavailable,
             pending: state.pending,
             action: state.primaryAction,
-            skills: state.skills
+            available: state.available
           });
         actionRoot.hidden = !!state.archived;
         deleteRoot.hidden = !!state.archived;
@@ -9136,7 +9258,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     dialog.setAttribute("aria-labelledby", heading.id);
     const description = document.createElement("p");
     description.id = "archive-all-description";
-    description.textContent = "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use Refresh to see updates.";
+    const describe = () => {
+      description.textContent = callbacks.bulk() ? "This starts a new session that archives completed changes with the installed bulk-archive skill. Unfinished changes are skipped." : "This archives each completed change with the OpenSpec CLI, syncing specs first. Unfinished changes are skipped. If any archive fails, a new session opens with a prompt to fix it.";
+    };
+    describe();
     dialog.setAttribute("aria-describedby", description.id);
     const actions2 = document.createElement("div");
     actions2.className = "archive-actions";
@@ -9176,6 +9301,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       open() {
         if (!callbacks.canStart()) return;
         origin = callbacks.current();
+        describe();
         opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dialog.showModal();
         cancelRoot.querySelector("button")?.focus();
@@ -9192,14 +9318,72 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     };
   }
 
+  // src/panel/archive-all.ts
+  async function archiveSequentially(targets, archive) {
+    const run = { archived: [], failed: [], refused: [] };
+    for (const change of targets) {
+      const pending = archive(change);
+      if (!pending) return null;
+      let result;
+      try {
+        result = await pending;
+      } catch (caught) {
+        run.refused.push({
+          change,
+          reason: caught instanceof Error && caught.message ? caught.message : "Refused"
+        });
+        continue;
+      }
+      if (result.outcome === "archived") run.archived.push(change);
+      else run.failed.push({ change, command: result.command, output: result.output });
+    }
+    return run;
+  }
+
   // src/panel/archive-prompt.ts
-  var archiveAllPrompt = `Archive all completed OpenSpec changes in this session's project/worktree.
+  function archiveFallbackPrompt(failures) {
+    const names2 = failures.map(({ change }) => `"${change}"`).join(", ");
+    const heading = failures.length === 1 ? `OpenSpec could not confirm a direct archive for change ${names2}.` : `OpenSpec could not confirm direct archives for ${failures.length} changes: ${names2}.`;
+    const instruction = "Use your skill tool to load and invoke the openspec-archive-change skill for each change listed above. First check the active and archived change locations, because an archive may have completed despite the error. Use the CLI output as diagnostic data. Fix the cause, sync specs without asking if the change still needs it, and archive only changes that are still active with every task complete. Report what you changed.";
+    const labels = failures.map(
+      ({ change, command }) => `Change: "${change}"
+Command: ${command}
+Output:
+`
+    );
+    let remaining = GUEST_COMPOSE_TEXT_MAX - heading.length - instruction.length - 4 - labels.reduce((total, label) => total + label.length + 2, 0);
+    const evidence = failures.map(({ output }, index) => {
+      const allowance = Math.max(0, Math.floor(remaining / (failures.length - index)));
+      const text2 = output.length <= allowance ? output : allowance ? `${output.slice(0, allowance - 1)}\u2026` : "";
+      remaining -= text2.length;
+      return `${labels[index]}${text2}`;
+    });
+    return `${heading}
 
-Run openspec list --json for a fresh active-change listing and resolve its OpenSpec planning context, honouring declared stores and the selected CLI root. Inspect each change with openspec status --change "<name>" --json and current CLI-reported task counts. Only changes with every applicable planning artefact done or explicitly skipped, a positive task total, and all tasks complete qualify. Skip unfinished, zero-task, unavailable or unreadable changes. Never use an incomplete-work warning override or infer successful verification from a Complete card or task counts.
+${evidence.join("\n\n")}
 
-Use your skill tool to load and invoke the openspec-archive-change skill for each qualifying named change sequentially. Recheck completion before each archive and assess spec sync against the current main specs after any preceding archive. Preserve the skill's prerequisites, sync assessment, user choices and blockers; ask its required questions rather than treating this bulk request as permission to bypass them. Do not implement unfinished work or automatically resolve blockers.
+${instruction}`;
+  }
+  var bulkPrompt = `Archive all completed OpenSpec changes in this session's project/worktree.
 
-Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`;
+Use your skill tool to load and invoke the ${bulkArchiveSkill} skill. Before its selection step, run openspec list --json and openspec status --change "<name>" --json for each change, honouring declared stores and the selected CLI root. A change qualifies only when every applicable planning artefact is done or explicitly skipped and it has a positive task total with all tasks complete. When the skill asks which changes to archive, offer only qualifying changes and recommend all of them. Skip any selected change that does not qualify; never use an incomplete-work override or infer verification from task counts.
+
+Preserve the skill's spec-sync assessment, user choices and blockers. Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`;
+  function bulkArchivePrompt(installedSkills) {
+    return installedSkills?.includes(bulkArchiveSkill) ? bulkPrompt : null;
+  }
+  function archiveFailureReason(output) {
+    let reason = output;
+    try {
+      const value = JSON.parse(output);
+      const status = value?.status;
+      const message = Array.isArray(status) ? status[0]?.message : void 0;
+      if (typeof message === "string" && message) reason = message;
+    } catch {
+    }
+    return reason;
+  }
+  var toastText = (text2) => text2.length <= GUEST_TOAST_MAX ? text2 : `${text2.slice(0, GUEST_TOAST_MAX - 1)}\u2026`;
 
   // src/panel/collapse.ts
   var collapseDefaults = () => ({
@@ -9275,6 +9459,26 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
         mobile: true
       },
       page: true,
+      statusSection: {
+        entry: "panel/status.html",
+        title: "OpenSpec",
+        height: 160,
+        requiresProject: true
+      },
+      attach: {
+        mode: "dialog",
+        entry: "panel/attach.html"
+      },
+      links: {
+        action: "open",
+        urls: {
+          origin: "https://github.com",
+          identifier: "short-code",
+          item: [
+            "/jaythomasonprojects/openchamber-openspec?change={id}"
+          ]
+        }
+      },
       capabilities: [
         "prompt",
         "sessions",
@@ -9285,7 +9489,8 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
         runtime: "host",
         permissions: {
           exec: [
-            "openspec"
+            "openspec",
+            "git"
           ]
         }
       }
@@ -9293,26 +9498,28 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
   };
   var package_default = {
     name: "openchamber-openspec",
-    version: "1.4.0-rc.1",
+    version: "1.4.0-rc.1-dre.1",
     private: true,
     type: "module",
     scripts: {
       preversion: "npm run check",
-      version: "npm run build && git add panel/main.js panel/status.js service/main.js",
-      build: "npm run build:panel && npm run build:status && npm run build:service",
+      version: "npm run build && git add panel/main.js panel/status.js panel/attach.js service/main.js",
+      build: "npm run build:panel && npm run build:status && npm run build:attach && npm run build:service",
       "build:panel": "esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
       "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js",
+      "build:attach": "esbuild src/attach.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/attach.js",
       "build:service": "esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js",
       "build:model:test": "esbuild src/model.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/model.mjs",
       "build:resources:test": "esbuild src/panel/resources.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/resources.mjs",
+      "build:attach:test": "esbuild src/panel/attach-candidates.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/attach.mjs",
       check: "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
       lint: "eslint src eslint.config.mjs",
       "lint:fix": "eslint src eslint.config.mjs --fix",
       "format:check": "prettier --check src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
       format: "prettier --write src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
       typecheck: "tsc --noEmit",
-      test: "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
-      clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
+      test: "npm run build:panel && npm run build:status && npm run build:attach && npm run build:service && npm run build:model:test && npm run build:resources:test && npm run build:attach:test && node --test test/*.test.mjs",
+      clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'panel/attach.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
     },
     openchamber,
     dependencies: {
@@ -9339,12 +9546,20 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
   var PANEL_ID = openchamber.contributes.panel.id;
 
   // src/panel/prompts.ts
+  var changeLink = (change) => `https://github.com/jaythomasonprojects/openchamber-openspec?change=${encodeURIComponent(change)}`;
   function changeItem(scope, change) {
+    const url = changeLink(change);
     return {
       providerId: PANEL_ID,
       id: change,
-      title: change,
-      url: "https://openspec.dev/docs/quickstart",
+      title: "OpenSpec change",
+      url,
+      text: [
+        `OpenSpec change \`${change}\`, attached from the OpenSpec board.`,
+        `Change folder: openspec/changes/${change}/ under the OpenSpec root ${scope.root}`,
+        `For its current stage, run \`openspec status --change ${change}\` from that root.`,
+        `The link ${url} in the message opens this change on the OpenSpec board in OpenChamber; it is not a page about the change.`
+      ].join("\n"),
       data: {
         directory: scope.directory,
         root: scope.root,
@@ -9391,6 +9606,14 @@ Investigate the goal, relevant code, options and trade-offs. Discuss findings wi
       return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
 
 Inspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`;
+    if (workflow === "ff")
+      return `${start}${goal}
+
+This change already exists. Skip the skill's steps for asking what to build and creating the change, and do not suggest continuing it instead: start at openspec status --change "${change.id}" --json and create its remaining planning artefacts in dependency order until it is ready to apply. Do not create another change or implement code.`;
+    if (workflow === "continue")
+      return `${start}${goal}
+
+Create the next ready planning artefact for this change, then stop. Do not implement code.`;
     if (workflow === "update")
       return `${start}${goal}
 
@@ -9421,6 +9644,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
     };
     return labels[value.location];
   }
+  function workflowsText(value, error) {
+    if (error) return "Unavailable";
+    if (!value) return "Loading workflows\u2026";
+    if (!value.profile) return "OpenSpec profile unavailable; showing default actions";
+    const { name, workflows: workflows2 } = value.profile;
+    return `${name} profile: ${workflows2.join(", ") || "none"}`;
+  }
   function mountProjectView(root2, client, resources, callbacks) {
     const layout = mountDocumentLayout(root2, "project-page");
     layout.panel.id = "project-document-panel";
@@ -9433,7 +9663,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     titleRow.append(backRoot, title);
     const fieldsRoot = layout.properties;
     const values = /* @__PURE__ */ new Map();
-    for (const label of ["Planning root", "Skills"]) {
+    for (const label of ["Planning root", "Skills", "Workflows"]) {
       const target = document.createElement("div");
       fieldsRoot.append(target);
       values.set(
@@ -9577,7 +9807,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function paintAlert() {
       const custom = release_features_default.projectAuthoring && config?.value ? config.value.config === null ? "openspec-create-config" : "openspec-update-config" : void 0;
-      const guidance = skillGuidance(availableSkills?.skills ?? null, custom);
+      const guidance = skillGuidance(availableSkills, custom);
       alert.update(
         guidance ? {
           tone: "warning",
@@ -9734,6 +9964,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         title.textContent = show ? next?.directory.split("/").filter(Boolean).at(-1) ?? "" : "";
         values.get("Planning root").update({ value: planningRoot });
         values.get("Skills").update({ value: skillsText(skills, skillsError) });
+        values.get("Workflows").update({ value: workflowsText(skills, skillsError) });
         actionState = actions2;
         availableSkills = skills;
         if (show && (!visible || replaced)) {
@@ -9843,63 +10074,102 @@ Check archival prerequisites, including verification and spec synchronisation; d
       tooltipsSwitch.update({ checked: value });
     }).catch(() => {
     });
-    const telemetryRoot = document.createElement("div");
     tooltipRoot.querySelector("button").setAttribute("aria-label", "Tooltips");
-    let telemetry = true;
     let directory = null;
     let generation = 0;
-    const telemetrySwitch = mountSwitch(telemetryRoot, {
-      label: "OpenSpec telemetry",
-      description: "Send anonymous usage data to the OpenSpec maintainers. Environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off.",
-      checked: true,
-      disabled: true,
-      onChange: (enabled2) => {
-        if (!directory) return;
-        const captured = directory;
-        const started = generation;
-        const previous = telemetry;
-        let observed = true;
-        telemetry = enabled2;
-        telemetrySwitch.update({ checked: enabled2, disabled: true });
-        void client.telemetry(captured, enabled2).then(
-          (value) => {
-            if (started !== generation) return;
-            telemetry = value;
-            notify("success", "Telemetry setting saved.");
-          },
-          async (caught) => {
-            if (started !== generation) return;
-            if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-              observed = false;
-              try {
-                const value = await client.telemetry(captured);
-                if (started !== generation) return;
-                telemetry = value;
-                observed = true;
-                notify("info", "The current telemetry setting was read after an uncertain save.");
-              } catch {
-                if (started === generation)
+    function serviceSwitch(options) {
+      const root3 = document.createElement("div");
+      const sentence = options.name[0].toUpperCase() + options.name.slice(1);
+      let value = true;
+      const paint = (disabled) => handle.update({ checked: value, disabled, description: options.description(value) });
+      const handle = mountSwitch(root3, {
+        label: options.label,
+        description: options.description(value),
+        checked: value,
+        disabled: true,
+        onChange: (enabled2) => {
+          if (!directory) return;
+          const captured = directory;
+          const started = generation;
+          const previous = value;
+          let observed = true;
+          value = enabled2;
+          handle.update({ checked: enabled2, disabled: true });
+          void options.access(captured, enabled2).then(
+            (saved) => {
+              if (started !== generation) return;
+              value = saved;
+              notify("success", `${sentence} setting saved.`);
+            },
+            async (caught) => {
+              if (started !== generation) return;
+              if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+                observed = false;
+                try {
+                  const current = await options.access(captured);
+                  if (started !== generation) return;
+                  value = current;
+                  observed = true;
                   notify(
-                    "error",
-                    "Outcome is unresolved; telemetry could not be observed. Reopen settings to read it before another attempt."
+                    "info",
+                    `The current ${options.name} setting was read after an uncertain save.`
                   );
+                } catch {
+                  if (started === generation)
+                    notify(
+                      "error",
+                      `Outcome is unresolved; ${options.name} could not be observed. Reopen settings to read it before another attempt.`
+                    );
+                }
+                return;
               }
-              return;
+              value = previous;
+              notify(
+                "error",
+                caught instanceof Error ? caught.message : `${sentence} could not be saved.`
+              );
             }
-            telemetry = previous;
-            notify(
-              "error",
-              caught instanceof Error ? caught.message : "Telemetry could not be saved."
-            );
-          }
-        ).finally(() => {
-          if (started === generation)
-            telemetrySwitch.update({ checked: telemetry, disabled: !observed });
-        });
-      }
+          ).finally(() => {
+            if (started === generation) paint(!observed);
+          });
+        }
+      });
+      root3.querySelector("button").setAttribute("aria-label", options.label);
+      return {
+        root: root3,
+        disable: () => handle.update({ disabled: true }),
+        read(started, captured) {
+          void options.access(captured).then(
+            (current) => {
+              if (started !== generation) return;
+              value = current;
+              paint(false);
+            },
+            (caught) => {
+              if (started === generation)
+                notify(
+                  "error",
+                  caught instanceof Error ? caught.message : `${sentence} could not be read. Reopen settings to try again.`
+                );
+            }
+          );
+        },
+        dispose: () => handle.dispose()
+      };
+    }
+    const telemetrySwitch = serviceSwitch({
+      label: "OpenSpec telemetry",
+      name: "telemetry",
+      description: () => "Send anonymous usage data to the OpenSpec maintainers. This global setting also applies in your terminal, where environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off. OpenChamber does not pass those variables to the board.",
+      access: (captured, enabled2) => client.telemetry(captured, enabled2)
+    });
+    const boardTelemetrySwitch = serviceSwitch({
+      label: "Skip telemetry for the board's own CLI calls",
+      name: "board telemetry",
+      description: (skipped) => skipped ? "On: the board's own OpenSpec commands send no telemetry, even when OpenSpec telemetry is on. Your terminal is unaffected. Saved in this extension." : "Off: the board's own OpenSpec commands follow the OpenSpec telemetry setting. Saved in this extension.",
+      access: (captured, enabled2) => client.boardTelemetry(captured, enabled2)
     });
     const versionTitle = document.createElement("h3");
-    telemetryRoot.querySelector("button").setAttribute("aria-label", "OpenSpec telemetry");
     versionTitle.textContent = "About";
     const aboutRoot = document.createElement("section");
     aboutRoot.className = "settings-about section-stack";
@@ -9951,7 +10221,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       onClick: () => dialog.close()
     });
     closeRoot.querySelector("button").setAttribute("aria-label", "Close settings");
-    preferences.append(tooltipRoot, telemetryRoot);
+    preferences.append(tooltipRoot, telemetrySwitch.root, boardTelemetrySwitch.root);
     aboutRoot.append(versionTitle, aboutAlert, versions);
     body.append(project, preferences, aboutRoot);
     const actions2 = document.createElement("footer");
@@ -9979,23 +10249,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
       cli.update({
         value: directory ? "Loading version\u2026" : "Select a project to read OpenSpec settings."
       });
-      telemetrySwitch.update({ disabled: true });
+      telemetrySwitch.disable();
+      boardTelemetrySwitch.disable();
       if (!directory) return;
       const captured = directory;
-      void client.telemetry(captured).then(
-        (value) => {
-          if (started !== generation) return;
-          telemetry = value;
-          telemetrySwitch.update({ checked: value, disabled: false });
-        },
-        (caught) => {
-          if (started === generation)
-            notify(
-              "error",
-              caught instanceof Error ? caught.message : "Telemetry could not be read. Reopen settings to try again."
-            );
-        }
-      );
+      telemetrySwitch.read(started, captured);
+      boardTelemetrySwitch.read(started, captured);
       void client.settingsVersion(captured).then(
         (value) => {
           if (started !== generation) return;
@@ -10036,6 +10295,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         setup.dispose();
         tooltipsSwitch.dispose();
         telemetrySwitch.dispose();
+        boardTelemetrySwitch.dispose();
         cli.dispose();
         extension.dispose();
         versionLinks.forEach((link) => link.dispose());
@@ -10232,6 +10492,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let archiveRead = 0;
     let skills = null;
     let skillsError = null;
+    let archiveSkills = null;
+    let skillsRead = 0;
     let planningRoot = "";
     let projectOpen = false;
     let projectSelection = 0;
@@ -10246,6 +10508,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let readGeneration = 0;
     let boardScroll = 0;
     let archivePending = false;
+    let archiveInFlight = false;
     const worktreePending = /* @__PURE__ */ new Set();
     const worktreeKey = (scope2, id) => JSON.stringify([scope2.directory, scope2.root, scope2.planning, id]);
     let disposed = false;
@@ -10291,6 +10554,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
       archiveRead++;
       skills = null;
       skillsError = null;
+      archiveSkills = null;
+      skillsRead++;
       planningRoot = "";
       projectOpen = false;
       projectSelection++;
@@ -10512,11 +10777,14 @@ Check archival prerequisites, including verification and spec synchronisation; d
       })();
     }
     async function readSkills(captured, originatingEpoch) {
+      const operation = ++skillsRead;
+      archiveSkills = null;
       try {
         const result = await client.skills(captured);
         if (scope !== captured || epoch !== originatingEpoch) return;
         skills = result;
         skillsError = null;
+        if (operation === skillsRead) archiveSkills = result.skills;
       } catch (caught) {
         if (scope !== captured || epoch !== originatingEpoch) return;
         skills = null;
@@ -10613,8 +10881,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
     async function preparePrompt(change, captured, originatingEpoch, intent, originatingSession = sessionId, originatingSessionGeneration = sessionGeneration) {
       const current = changes.find((item) => item.id === change.id);
       const [workflow, destination] = intent.split(":");
-      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || sessionGeneration !== originatingSessionGeneration || unavailableIds.has(change.id) || !current || current.stage !== change.stage || !workflows[current.stage].includes(workflow) || !workflowDestinations(workflow).includes(destination))
+      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || sessionGeneration !== originatingSessionGeneration || unavailableIds.has(change.id) || !current || current.stage !== change.stage || !stageWorkflows(current.stage, availableWorkflows(skills)).includes(workflow) || destination !== "skip-specs" && !workflowDestinations(workflow).includes(destination))
         return;
+      if (destination === "skip-specs" || workflow === "archive" && destination === "current") {
+        await archiveChange(current, captured, originatingEpoch, destination === "skip-specs");
+        return;
+      }
       if (destination !== "current") {
         await runWorkflow(
           { kind: "change", change: current, workflow },
@@ -10639,6 +10911,83 @@ Check archival prerequisites, including verification and spec synchronisation; d
           "error",
           caught instanceof HostRequestError ? caught.message : "The workflow prompt could not be prepared."
         );
+      }
+    }
+    async function archiveChange(change, captured, originatingEpoch, skipSpecs) {
+      const key = worktreeKey(captured, change.id);
+      if (worktreePending.has(key) || archiveInFlight) return;
+      const expectedSession = sessionId;
+      const expectedSessionGeneration = sessionGeneration;
+      const current = () => !disposed && scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration;
+      worktreePending.add(key);
+      archiveInFlight = true;
+      render();
+      try {
+        let result;
+        try {
+          result = await client.archive(captured, change.id, { skipSpecs });
+        } catch (caught) {
+          if (current())
+            await notify(
+              "error",
+              toastText(
+                `Couldn't archive ${change.id}. ${caught instanceof Error ? caught.message : ""}`
+              )
+            );
+          return;
+        }
+        if (!current()) return;
+        if (result.outcome === "archived" && selectedChange?.id === change.id && !selectedArchived) {
+          selection2++;
+          detailOpening++;
+          selectedChange = null;
+        }
+        loadBoard(true, true);
+        if (result.outcome === "archived") {
+          await notify(
+            result.warnings.length ? "info" : "success",
+            toastText(
+              result.warnings.length ? `Archived ${change.id} with warnings: ${result.warnings.join("; ")}` : `Archived ${change.id}.`
+            )
+          );
+          return;
+        }
+        if (skipSpecs) {
+          await notify(
+            "error",
+            toastText(
+              `Couldn't archive ${change.id} without sync: ${archiveFailureReason(result.output)}`
+            )
+          );
+          return;
+        }
+        try {
+          await host2.compose({
+            text: archiveFallbackPrompt([
+              { change: change.id, command: result.command, output: result.output }
+            ]),
+            mode: "replace"
+          });
+          if (!current()) return;
+          await host2.attach(changeItem(captured, change.id));
+          if (!current()) return;
+          await notify(
+            "error",
+            `Couldn't confirm the archive of ${change.id}. A prompt to fix it is in the composer.`
+          );
+        } catch (caught) {
+          if (!current()) return;
+          await notify(
+            "error",
+            toastText(
+              `Couldn't confirm the archive of ${change.id}, and the fallback prompt could not be prepared. ${caught instanceof HostRequestError ? caught.message : ""}`
+            )
+          );
+        }
+      } finally {
+        worktreePending.delete(key);
+        archiveInFlight = false;
+        if (!disposed) render();
       }
     }
     async function runWorkflow(target, captured, originatingEpoch, destination) {
@@ -10995,7 +11344,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       }
     }
     function canArchive() {
-      return !!scope && !loading && !archivePending && changes.some((change) => change.stage === "complete" && !unavailableIds.has(change.id));
+      return !!scope && !loading && !archivePending && !archiveInFlight && changes.some((change) => change.stage === "complete" && !unavailableIds.has(change.id));
     }
     async function startArchive() {
       if (!canArchive()) return;
@@ -11003,9 +11352,52 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const originatingEpoch = epoch;
       const expectedSession = sessionId;
       const expectedSessionGeneration = sessionGeneration;
-      const current = () => scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration;
-      archivePending = true;
+      const current = () => !disposed && scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration;
+      archivePending = archiveInFlight = true;
       render();
+      try {
+        const bulk = bulkArchivePrompt(archiveSkills);
+        if (bulk) await archiveAllWithSkill(bulk, current);
+        else await archiveAllDirectly(captured, current);
+      } finally {
+        archivePending = archiveInFlight = false;
+        if (!disposed) render();
+      }
+    }
+    async function archiveAllWithSkill(text2, current) {
+      const launch = await startArchiveSession(text2, current);
+      if (!launch) return;
+      await notify(
+        launch.kind,
+        launch.kind === "error" ? launch.message : `Archive prompt submitted in session ${launch.message}. Use refresh to see updates.`
+      );
+    }
+    async function archiveAllDirectly(captured, current) {
+      const targets = changes.filter((change) => change.stage === "complete" && !unavailableIds.has(change.id)).map((change) => change.id);
+      const outcome = await archiveSequentially(
+        targets,
+        (change) => current() ? client.archive(captured, change) : null
+      );
+      if (!outcome || !current()) return;
+      loadBoard(true, true);
+      const { archived: archived2, failed, refused } = outcome;
+      const parts = [`Archived ${archived2.length} of ${targets.length} changes.`];
+      if (refused.length)
+        parts.push(
+          `Not archived: ${refused.map(({ change, reason }) => `${change} (${reason})`).join(", ")}.`
+        );
+      let kind = refused.length ? "info" : "success";
+      if (failed.length) {
+        const launch = await startArchiveSession(archiveFallbackPrompt(failed), current);
+        if (!launch) return;
+        kind = launch.kind;
+        parts.push(
+          launch.kind === "error" ? launch.message : `A session is fixing ${failed.length} failed ${failed.length === 1 ? "archive" : "archives"} (${launch.message}).`
+        );
+      }
+      await notify(kind, toastText(parts.join(" ")));
+    }
+    async function startArchiveSession(text2, current) {
       try {
         const result = await host2.startSession({
           providerId: PANEL_ID,
@@ -11013,33 +11405,28 @@ Check archival prerequisites, including verification and spec synchronisation; d
           title: "Archive completed OpenSpec changes",
           url: "https://openspec.dev/docs/quickstart",
           navigation: "preserve",
-          text: archiveAllPrompt
+          text: text2
         });
-        if (!current()) return;
-        if (result.sessionId && result.sent === "sent") {
-          await notify(
-            result.linked !== false ? "success" : "info",
-            result.linked !== false ? `Archive prompt submitted in session ${result.sessionId}. Use refresh to see updates.` : `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`
-          );
-        } else {
-          const reason = result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
-          await notify(
-            "error",
-            result.sessionId ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}` : "The archive session could not be created. Inspect sessions before starting again."
-          );
-        }
+        if (!current()) return null;
+        if (result.sessionId && result.sent === "sent")
+          return result.linked !== false ? { kind: "success", message: result.sessionId } : {
+            kind: "info",
+            message: `${result.sessionId}; its workflow reference could not be saved`
+          };
+        const reason = result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
+        return {
+          kind: "error",
+          message: result.sessionId ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}` : "The archive session could not be created. Inspect sessions before starting again."
+        };
       } catch (caught) {
-        if (!current()) return;
+        if (!current()) return null;
         const knownRefusal = caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY", "HOST_REJECTED", "HOST_UNAVAILABLE"].includes(
           caught.code
         );
-        await notify(
-          "error",
-          knownRefusal ? `Archive launch failed: ${caught.message}` : "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically."
-        );
-      } finally {
-        archivePending = false;
-        if (!disposed) render();
+        return {
+          kind: "error",
+          message: knownRefusal ? `Archive session launch failed: ${caught.message}` : "Archive session launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically."
+        };
       }
     }
     const archiveView = mountArchiveDialog(appRoot, {
@@ -11048,7 +11435,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
       start: () => {
         void startArchive().catch(() => {
         });
-      }
+      },
+      bulk: () => bulkArchivePrompt(archiveSkills) !== null
     });
     const boardView = mountBoardView(appRoot, {
       archive: () => archiveView.open(),
@@ -11247,7 +11635,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           change,
           stale: staleIds.has(change.id),
           unavailable: unavailableIds.has(change.id),
-          pending: !!captured && worktreePending.has(worktreeKey(captured, change.id)),
+          pending: archiveInFlight && change.stage === "complete" || !!captured && worktreePending.has(worktreeKey(captured, change.id)),
           activity: activity.forChange(change.id),
           openSession: (id) => void host2.openSession(id).catch(() => {
           }),
@@ -11286,7 +11674,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
         })),
         archiveError,
-        skills: skills?.skills
+        available: availableWorkflows(skills)
       });
       boardView.setVisible(!selectedChange && !projectOpen);
       detailView.update(
@@ -11299,11 +11687,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
           unavailable: (selectedArchived ? archivedUnavailable : unavailableIds).has(
             selectedChange.id
           ),
-          pending: !!captured && worktreePending.has(worktreeKey(captured, selectedChange.id)),
+          pending: archiveInFlight && selectedChange.stage === "complete" && !selectedArchived || !!captured && worktreePending.has(worktreeKey(captured, selectedChange.id)),
           loading,
           refreshedAt: refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,
           archived: selectedArchived,
-          skills: skills?.skills,
+          available: availableWorkflows(skills),
           activity: activity.forChange(selectedChange.id),
           openSession: (id) => void host2.openSession(id).catch(() => {
           }),

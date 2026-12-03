@@ -1,10 +1,10 @@
 "use strict";
 (() => {
-  // node_modules/@openchamber/sdk/dist/api-version.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/api-version.js
   var OPENCHAMBER_SDK_CHANNEL = "openchamber.sdk";
   var OPENCHAMBER_SDK_API_VERSION = 1;
 
-  // node_modules/@openchamber/sdk/dist/scrollbar-style.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/scrollbar-style.js
   var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
   var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -64,15 +64,15 @@
   }
   var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-  // node_modules/@openchamber/sdk/dist/workspace.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/workspace.js
   var GUEST_STORAGE_KEY_MAX = 128;
   var GUEST_STORAGE_VALUE_BYTES = 65536;
 
-  // node_modules/@openchamber/sdk/dist/shells.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/shells.js
   var GUEST_SHELL_ID_MAX = 128;
   var GUEST_SHELL_OUTPUT_TAIL_MAX = 65536;
 
-  // node_modules/@openchamber/sdk/dist/microphone.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/microphone.js
   var GUEST_MICROPHONE_SAMPLE_RATE_MIN = 8e3;
   var GUEST_MICROPHONE_SAMPLE_RATE_MAX = 192e3;
   var GUEST_MICROPHONE_OPEN_TIMEOUT_MS = 12e4;
@@ -117,7 +117,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/status-controls.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/status-controls.js
   var GUEST_STATUS_CONTROLS_MAX = 4;
   var GUEST_STATUS_CONTROL_ID = /^[a-z][a-z0-9-]{0,39}$/;
   var GUEST_STATUS_CONTROL_LABEL_MAX = 60;
@@ -160,12 +160,12 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/manifest.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/manifest.js
   var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
   var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
   var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-  // node_modules/@openchamber/sdk/dist/session-events.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/session-events.js
   var GUEST_SESSION_EVENT_TYPES = [
     "turn-finished",
     "turn-failed",
@@ -179,11 +179,11 @@
   var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
   var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-  // node_modules/@openchamber/sdk/dist/service-host.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/service-host.js
   var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
   var MENTIONS_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/file-editor.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/file-editor.js
   var GUEST_FILE_EDITOR_CONTENT_MAX = 2e7;
   var GUEST_FILE_EDITOR_VERSION_MAX = 256;
   var fileEditorPayloadSize = (value) => "bytes" in value ? value.bytes.byteLength : value.content.length;
@@ -202,7 +202,7 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/popover.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/popover.js
   var GUEST_POPOVER_ID = /^[A-Za-z0-9_-]{1,80}$/;
   var GUEST_POPOVER_COORDINATE_MAX = 1e5;
   var GUEST_POPOVER_WIDTH_MIN = 160;
@@ -245,7 +245,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/contract.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
@@ -464,7 +464,7 @@
     return wire;
   };
 
-  // node_modules/@openchamber/sdk/dist/host.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
   var HostRequestError = class extends Error {
@@ -1546,7 +1546,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/service-providers.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/service-providers.js
   var BROWSER_CONTROL_ACTIONS = [
     "browser.open",
     "browser.snapshot",
@@ -1568,11 +1568,11 @@
   var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
   var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/service-surface.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/service-surface.js
   var SURFACE_CONTROLLERS = ["none", "agent", "user"];
   var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
-  // node_modules/@openchamber/sdk/dist/ui/theme.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/theme.js
   var TOKEN_VARS = [
     ["--oc-bg", "background"],
     ["--oc-elevated", "elevated"],
@@ -1662,7 +1662,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/style.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/style.js
   var OC_ALIAS = {
     "surface-background": "bg",
     "surface-elevated": "elevated",
@@ -1973,7 +1973,7 @@ ${GUEST_SCROLLBAR_CSS}
 ${UI_SIZE_CSS}
 ${GUEST_UI_LOOK_CSS}`;
 
-  // node_modules/@openchamber/sdk/dist/ui/dom.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
   var ensureStyle = (css) => {
     const existing = document.getElementById(STYLE_ID);
@@ -2015,7 +2015,7 @@ ${GUEST_UI_LOOK_CSS}`;
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/button.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/button.js
   var ring = () => {
     const spinner = document.createElement("span");
     spinner.className = "oc-sdk-spinner-ring";
@@ -2063,7 +2063,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/icons.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/icons.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ICON_PATH = {
     search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
@@ -2089,12 +2089,12 @@ ${GUEST_UI_LOOK_CSS}`;
     return node;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/badge.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/badge.js
   var applyTone = (node, tone2) => {
     setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/progress.js
+  // ../../../../../../../Users/dre/src/oc-v2/attach-picker-dev/node_modules/@openchamber/sdk/dist/ui/progress.js
   var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
   var mountProgress = (root2, initial) => {
     ensureStyle(UI_CSS);
@@ -2147,6 +2147,25 @@ ${GUEST_UI_LOOK_CSS}`;
   function isChangeName(value) {
     return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
   }
+  function trackedRows(ids, active2, pending) {
+    return ids.flatMap((id) => {
+      const live = active2.find((entry) => entry.id === id);
+      if (live) return [{ id, completedTasks: live.completedTasks, totalTasks: live.totalTasks }];
+      const archive = pending.find((entry) => entry.id === id);
+      return archive ? [
+        {
+          id,
+          completedTasks: archive.completedTasks,
+          totalTasks: archive.totalTasks,
+          archived: true
+        }
+      ] : [];
+    });
+  }
+  var MAX_ARCHIVE_LOOKUP = 32;
+  function archiveLookup(candidates2, active2) {
+    return candidates2.filter((id) => !active2.has(id) && isChangeName(id)).slice(0, MAX_ARCHIVE_LOOKUP);
+  }
 
   // src/contracts.ts
   function decodePlanning(value) {
@@ -2156,6 +2175,8 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   var workflowSkills = [
     "openspec-propose",
+    "openspec-ff-change",
+    "openspec-continue-change",
     "openspec-explore",
     "openspec-apply-change",
     "openspec-update-change",
@@ -2163,7 +2184,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "openspec-archive-change"
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
-  var discoveredSkills = [...workflowSkills, ...configSkills];
+  var bulkArchiveSkill = "openspec-bulk-archive-change";
+  var discoveredSkills = [...workflowSkills, ...configSkills, bulkArchiveSkill];
   var documentKey = (artifactId, selector) => JSON.stringify([artifactId, selector]);
   function record(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data.");
@@ -2172,6 +2194,19 @@ ${GUEST_UI_LOOK_CSS}`;
   function string(value) {
     if (typeof value !== "string" || !value.length) throw new Error("Invalid string.");
     return value;
+  }
+  var archiveCommand = (change, skipSpecs) => `openspec archive "${change}" --yes${skipSpecs ? " --skip-specs" : ""} --json`;
+  function decodeArchiveResult(value) {
+    const result = record(value);
+    if (result.outcome === "archived" && Array.isArray(result.warnings))
+      return {
+        outcome: "archived",
+        archivedAs: string(result.archivedAs),
+        warnings: result.warnings.map(string)
+      };
+    if (result.outcome === "failed")
+      return { outcome: "failed", command: string(result.command), output: string(result.output) };
+    throw new Error("Invalid archive result.");
   }
   function count(value) {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
@@ -2206,6 +2241,21 @@ ${GUEST_UI_LOOK_CSS}`;
       planningRoot: string(input.planningRoot),
       changes
     };
+  }
+  function decodePendingArchives(value) {
+    const input = record(value);
+    if (!Array.isArray(input.changes)) throw new Error("Invalid pending archives.");
+    const changes = input.changes.map((item) => {
+      const entry = decodeListingEntry(item);
+      const name = string(record(item).name);
+      if (name !== entry.id && !/^\d{4}-\d{2}-\d{2}-$/.test(name.slice(0, -entry.id.length)))
+        throw new Error("Invalid archive name.");
+      if (!name.endsWith(entry.id)) throw new Error("Invalid archive name.");
+      return { ...entry, name };
+    });
+    if (new Set(changes.map((item) => item.id)).size !== changes.length)
+      throw new Error("Duplicate change.");
+    return { root: string(input.root), planning: decodePlanning(input.planning), changes };
   }
   function decodeMetadata(value) {
     const input = record(value);
@@ -2275,7 +2325,20 @@ ${GUEST_UI_LOOK_CSS}`;
     const skills = names(input.skills);
     if (skills.some((skill) => !discoveredSkills.includes(skill)) || new Set(skills).size !== skills.length)
       throw new Error("Invalid skills.");
-    return { location: input.location, skills };
+    return {
+      location: input.location,
+      skills,
+      profile: decodeProfile(input.profile)
+    };
+  }
+  function decodeProfile(value) {
+    if (value === null) return null;
+    const input = record(value);
+    const name = string(input.name);
+    const workflows2 = names(input.workflows);
+    if ([name, ...workflows2].some((item) => item.length > 64) || workflows2.length > 64 || new Set(workflows2).size !== workflows2.length)
+      throw new Error("Invalid profile.");
+    return { name, workflows: workflows2 };
   }
   function boundedString(value, limit = 4096) {
     const result = string(value);
@@ -2532,9 +2595,13 @@ ${GUEST_UI_LOOK_CSS}`;
         const value = record2(await request("/settings/notify", { directory, key }));
         if (value.notified !== true) throw invalid();
       },
-      setBoardRequest: async (scope, requestId, action) => mutation("/board-request", { ...boardScope(scope), requestId, ...action }, (value) => {
-        if (record2(value).requestId !== requestId) throw invalid();
-      }),
+      setBoardRequest: async (scope, requestId, action, options = {}) => mutation(
+        "/board-request",
+        { ...boardScope(scope), requestId, ...action, ...options },
+        (value) => {
+          if (record2(value).requestId !== requestId) throw invalid();
+        }
+      ),
       claimBoardRequest: async (scope) => mutation("/board-request/claim", boardScope(scope), (value) => {
         const item = record2(value);
         if (item.request === null) return null;
@@ -2552,6 +2619,14 @@ ${GUEST_UI_LOOK_CSS}`;
         if (value.root !== scope.root || value.planning !== scope.planning)
           throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
         return value;
+      },
+      pendingArchives: async (scope, changes) => {
+        const value = decode(
+          await request("/pending-archives", { ...scoped(scope), changes }),
+          decodePendingArchives
+        );
+        checkScope(scope, value);
+        return value.changes;
       },
       archivedDocuments: async (scope, change) => decode(await request("/archived/documents", { ...scoped(scope), change }), decodeDocuments),
       archivedDocument: async (scope, change, artifactId, selector) => {
@@ -2576,6 +2651,7 @@ ${GUEST_UI_LOOK_CSS}`;
         if (record2(value).root !== directory) throw invalid();
       }),
       telemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/telemetry", { directory }), telemetryValue) : mutation("/settings/telemetry", { directory, enabled: enabled2 }, telemetryValue),
+      boardTelemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/board-telemetry", { directory }), telemetryValue) : mutation("/settings/board-telemetry", { directory, enabled: enabled2 }, telemetryValue),
       settingsVersion: async (directory) => decode(await request("/settings/version", { directory }), decodeSettingsVersion),
       list: async (directory, expectedRoot, expectedPlanning) => {
         const value = await request("/changes", {
@@ -2680,6 +2756,26 @@ ${GUEST_UI_LOOK_CSS}`;
             "unknown"
           );
       },
+      /**
+       * Archives through the CLI. Refusals before dispatch throw; any result after dispatch that does
+       * not confirm the archive, including an unknown outcome, is returned as `failed` evidence.
+       */
+      archive: async (scope, change, { skipSpecs = false } = {}) => {
+        try {
+          return decode(
+            await request("/archive", { ...scoped(scope), change, skipSpecs }),
+            decodeArchiveResult
+          );
+        } catch (caught) {
+          const uncertain = caught instanceof ServiceRequestError && (caught.outcome === "unknown" || caught.code === "BAD_SERVICE_DATA") || caught instanceof HostRequestError && ["REQUEST_FAILED", "HOST_TIMEOUT", "RESPONSE_TOO_LARGE"].includes(caught.code);
+          if (!uncertain) throw caught;
+          return {
+            outcome: "failed",
+            command: archiveCommand(change, skipSpecs),
+            output: `The archive outcome is unknown: ${caught.message}`
+          };
+        }
+      },
       delete: async (scope, change) => {
         let value;
         try {
@@ -2780,20 +2876,28 @@ ${GUEST_UI_LOOK_CSS}`;
       scope.sessionId
     ]);
   }
-  function inferredTracking(scope, snapshot, active2) {
+  function linkedCandidates(scope, snapshot) {
     if (!scope.sessionId) return [];
     if (!snapshot || snapshot.projectId !== scope.projectId || snapshot.coverage.find((item) => item.directory === scope.directory)?.state !== "ready")
       return null;
     const session = snapshot.sessions.find(
       (item) => item.id === scope.sessionId && item.projectId === scope.projectId && item.directory === scope.directory
     );
+    const candidates2 = /* @__PURE__ */ new Set();
     for (const item of session?.items ?? []) {
       const data = item.data;
-      if (data && typeof data === "object" && !Array.isArray(data) && data.directory === scope.directory && data.root === scope.root && data.planning === scope.planning && data.collection === "active" && typeof data.change === "string" && item.id === data.change && active2.has(data.change))
-        return [data.change];
+      if (data && typeof data === "object" && !Array.isArray(data) && data.directory === scope.directory && data.root === scope.root && data.planning === scope.planning && data.collection === "active" && typeof data.change === "string" && item.id === data.change)
+        candidates2.add(data.change);
     }
     const name = session?.worktree?.name;
-    return name && active2.has(name) ? [name] : [];
+    if (name) candidates2.add(name);
+    return [...candidates2];
+  }
+  function inferredTracking(scope, snapshot, eligible) {
+    const candidates2 = linkedCandidates(scope, snapshot);
+    if (candidates2 === null) return null;
+    const first = candidates2.find((id) => eligible.has(id));
+    return first ? [first] : [];
   }
 
   // src/panel/status-cache.ts
@@ -2820,7 +2924,10 @@ ${GUEST_UI_LOOK_CSS}`;
               (key) => typeof identity[key] === "string"
             ) || identity.sessionId !== null && typeof identity.sessionId !== "string" || !Array.isArray(snapshot.rows))
               continue;
-            const rows = snapshot.rows.map((row) => decodeListingEntry(row));
+            const rows = snapshot.rows.map((row) => {
+              const entry2 = decodeListingEntry(row);
+              return row.archived === true ? { ...entry2, archived: true } : entry2;
+            });
             remember({ identity, rows });
           } catch {
           }
@@ -2931,6 +3038,38 @@ ${GUEST_UI_LOOK_CSS}`;
     return null;
   }
 
+  // src/panel/subagent-turns.ts
+  function finishedDescendantTurn(shown, previous, next) {
+    if (!shown || !previous) return false;
+    const byId = new Map(next.map((session) => [session.id, session]));
+    return previous.some(({ id, activity }) => {
+      if (id === shown || activity === "idle" || activity === "unknown") return false;
+      const session = byId.get(id);
+      if (session?.activity !== "idle") return false;
+      const seen = /* @__PURE__ */ new Set([id]);
+      for (let parent = session.parentId; parent && !seen.has(parent); ) {
+        if (parent === shown) return true;
+        seen.add(parent);
+        parent = byId.get(parent)?.parentId ?? null;
+      }
+      return false;
+    });
+  }
+
+  // src/panel/workflow.ts
+  var workflows = {
+    planning: ["propose", "explore"],
+    ready: ["apply", "update", "explore"],
+    progress: ["apply", "verify", "update"],
+    complete: ["archive", "verify"]
+  };
+  var candidates = {
+    planning: ["propose", "ff", "continue", "explore"],
+    ready: workflows.ready,
+    progress: workflows.progress,
+    complete: workflows.complete
+  };
+
   // src/panel/presentation.ts
   function createNotifier(host2) {
     return async (kind, message) => {
@@ -2968,6 +3107,26 @@ ${GUEST_UI_LOOK_CSS}`;
         mobile: true
       },
       page: true,
+      statusSection: {
+        entry: "panel/status.html",
+        title: "OpenSpec",
+        height: 160,
+        requiresProject: true
+      },
+      attach: {
+        mode: "dialog",
+        entry: "panel/attach.html"
+      },
+      links: {
+        action: "open",
+        urls: {
+          origin: "https://github.com",
+          identifier: "short-code",
+          item: [
+            "/jaythomasonprojects/openchamber-openspec?change={id}"
+          ]
+        }
+      },
       capabilities: [
         "prompt",
         "sessions",
@@ -2978,7 +3137,8 @@ ${GUEST_UI_LOOK_CSS}`;
         runtime: "host",
         permissions: {
           exec: [
-            "openspec"
+            "openspec",
+            "git"
           ]
         }
       }
@@ -2999,6 +3159,7 @@ ${GUEST_UI_LOOK_CSS}`;
     let listing = null;
     let snapshot = null;
     let offSessions;
+    let observedSessions = null;
     let project = null;
     let device = false;
     let epoch = 0;
@@ -3011,6 +3172,8 @@ ${GUEST_UI_LOOK_CSS}`;
     let waitingCoverage = false;
     let error = "";
     let selected = [];
+    let eligible = /* @__PURE__ */ new Set();
+    let resolvedCandidates = "";
     let rows = [];
     const mounted = /* @__PURE__ */ new Map();
     const top = document.createElement("header");
@@ -3107,7 +3270,10 @@ ${GUEST_UI_LOOK_CSS}`;
       const name = document.createElement("span");
       name.className = "status-name";
       name.textContent = id;
-      line.append(activity, name);
+      const archived = document.createElement("span");
+      archived.className = "status-archived";
+      archived.textContent = "Archived \xB7 not landed";
+      line.append(activity, name, archived);
       const open = icon2(line, "Open", "open", () => void openBoard({ action: "change", change: id }));
       open.node.setAttribute("aria-description", id);
       tooltip(open.node, `Open ${id}`);
@@ -3120,7 +3286,9 @@ ${GUEST_UI_LOOK_CSS}`;
         update(row) {
           const live = ready2 && row.live;
           element.dataset.stale = String(!live);
-          open.handle.update({ disabled: !live });
+          element.dataset.archived = String(!!row.archived);
+          archived.hidden = !row.archived;
+          open.handle.update({ disabled: !live || !!row.archived });
           progressRoot.hidden = row.totalTasks === 0;
           progress.update({
             value: row.totalTasks ? Math.round(100 * row.completedTasks / row.totalTasks) : 0,
@@ -3202,8 +3370,8 @@ ${GUEST_UI_LOOK_CSS}`;
           selected = [];
           waitingCoverage = false;
         }
-        rows = rows.filter((row) => active2.has(row.id));
-        selected = selected.filter((id) => active2.has(id));
+        rows = rows.filter((row) => active2.has(row.id) || row.archived);
+        selected = selected.filter((id) => active2.has(id) || eligible.has(id));
         render();
         if (!project) {
           const owner = await inspectChatDestination(host2, capturedDirectory);
@@ -3214,18 +3382,17 @@ ${GUEST_UI_LOOK_CSS}`;
           const off = await host2.onSessions(project.id, (value) => {
             if (!valid()) return;
             snapshot = value;
+            if (finishedDescendantTurn(sessionId, observedSessions, value.sessions)) queueRead();
+            observedSessions = value.sessions;
             if (scope) {
-              const names3 = inferredTracking(
-                scope,
-                snapshot,
-                new Set((listing?.changes ?? []).map((item) => item.id))
-              );
-              if (names3 === null) {
+              const names3 = inferredTracking(scope, snapshot, eligible);
+              const candidates3 = linkedCandidates(scope, snapshot);
+              if (names3 === null || candidates3 === null) {
                 waitingCoverage = true;
                 ready2 = false;
                 rows = rows.map((row) => ({ ...row, live: false }));
                 reportMetadata();
-              } else if (waitingCoverage || names3.join("\0") !== selected.join("\0")) {
+              } else if (waitingCoverage || names3.join("\0") !== selected.join("\0") || candidates3.join("\0") !== resolvedCandidates) {
                 waitingCoverage = false;
                 queueRead();
               }
@@ -3256,17 +3423,31 @@ ${GUEST_UI_LOOK_CSS}`;
           selected = [];
         }
         const captured = scope;
-        const names2 = inferredTracking(captured, snapshot, active2);
-        waitingCoverage = names2 === null;
-        if (names2 === null) {
+        const candidates2 = linkedCandidates(captured, snapshot);
+        waitingCoverage = candidates2 === null;
+        if (candidates2 === null) {
           reportMetadata();
           return;
         }
-        selected = names2.filter((name) => active2.has(name));
+        let pending = [];
+        const lookup = archiveLookup(candidates2, active2);
+        if (lookup.length) {
+          pending = await client.pendingArchives(captured, lookup);
+          if (!current(captured, generation)) return;
+          if (linkedCandidates(captured, snapshot)?.join("\0") !== candidates2.join("\0")) {
+            queued = true;
+            return;
+          }
+        }
+        resolvedCandidates = candidates2.join("\0");
+        const reachable = /* @__PURE__ */ new Set([...active2, ...pending.map((entry) => entry.id)]);
+        const names2 = inferredTracking(captured, snapshot, reachable) ?? [];
+        eligible = reachable;
+        selected = names2;
         rows = rows.filter((row) => selected.includes(row.id));
         const restored = await cache.restore(captured, device);
         if (!current(captured, generation)) return;
-        const latest = inferredTracking(captured, snapshot, active2);
+        const latest = inferredTracking(captured, snapshot, reachable);
         if (latest === null || latest.join("\0") !== names2.join("\0")) {
           queued = true;
           return;
@@ -3275,15 +3456,17 @@ ${GUEST_UI_LOOK_CSS}`;
           rows = restored.filter((row) => selected.includes(row.id)).map((row) => ({ ...row, live: false }));
           render();
         }
-        rows = selected.map((id) => ({
-          ...next.changes.find((entry) => entry.id === id),
-          live: true
-        }));
+        rows = trackedRows(selected, next.changes, pending).map((row) => ({ ...row, live: true }));
         ready2 = true;
         error = "";
         cache.set(
           captured,
-          rows.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })),
+          rows.map(({ id, completedTasks, totalTasks, archived }) => ({
+            id,
+            completedTasks,
+            totalTasks,
+            ...archived ? { archived } : {}
+          })),
           device
         );
       } catch (caught) {
@@ -3320,10 +3503,13 @@ ${GUEST_UI_LOOK_CSS}`;
       listing = null;
       project = null;
       snapshot = null;
+      observedSessions = null;
       offSessions?.();
       offSessions = void 0;
       rows = [];
       selected = [];
+      eligible = /* @__PURE__ */ new Set();
+      resolvedCandidates = "";
       ready2 = false;
       waitingCoverage = false;
       error = "";
