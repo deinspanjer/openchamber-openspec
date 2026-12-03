@@ -1773,6 +1773,17 @@ test("a build under another manifest panel id references only that id", async ()
         assert.deepEqual(worktree.data, attachment.data);
         assert.deepEqual(worktree.worktree, { kind: "new", name: "first-change" });
         await readyArchive(page, url);
+        // Preview: direct-archive runs Archive all through the CLI unless the bulk-archive skill
+        // is installed, which hands it to a session as upstream's test expects.
+        const skillReads = await page.evaluate(
+          () => __completed.filter((p) => p === "/project/skills").length,
+        );
+        await page.evaluate(() => __skills([...__defaultSkills, "openspec-bulk-archive-change"]));
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForFunction(
+          (before) => __completed.filter((p) => p === "/project/skills").length > before,
+          skillReads,
+        );
         await confirmArchive(panel);
         await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
         const archive = await page.evaluate(
