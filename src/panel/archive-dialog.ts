@@ -2,7 +2,13 @@ import { mountButton } from "@openchamber/sdk/ui";
 
 export function mountArchiveDialog(
   root: HTMLElement,
-  callbacks: { current: () => object | null; canStart: () => boolean; start: () => void },
+  callbacks: {
+    current: () => object | null;
+    canStart: () => boolean;
+    start: () => void;
+    /** Whether Archive all will hand the work to the installed bulk-archive skill. */
+    bulk: () => boolean;
+  },
 ) {
   const dialog = document.createElement("dialog");
   const heading = document.createElement("h2");
@@ -11,8 +17,12 @@ export function mountArchiveDialog(
   dialog.setAttribute("aria-labelledby", heading.id);
   const description = document.createElement("p");
   description.id = "archive-all-description";
-  description.textContent =
-    "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use Refresh to see updates.";
+  const describe = () => {
+    description.textContent = callbacks.bulk()
+      ? "This starts a new session that archives completed changes with the installed bulk-archive skill. Unfinished changes are skipped."
+      : "This archives each completed change with the OpenSpec CLI, syncing specs first. Unfinished changes are skipped. If any archive fails, a new session opens with a prompt to fix it.";
+  };
+  describe();
   dialog.setAttribute("aria-describedby", description.id);
   const actions = document.createElement("div");
   actions.className = "archive-actions";
@@ -52,6 +62,7 @@ export function mountArchiveDialog(
     open() {
       if (!callbacks.canStart()) return;
       origin = callbacks.current();
+      describe();
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
       cancelRoot.querySelector("button")?.focus();

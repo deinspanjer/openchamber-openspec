@@ -43,15 +43,18 @@ Extensions**, open OpenSpec, choose **Review permissions**, then **Allow and ena
 4. Choose **Apply** to implement the plan. Using **New worktree**? Commit the change first. A new
    worktree only gets files already committed on your base branch.
 5. Once complete, choose **Verify** to check the implementation against the plan.
-6. Choose **Archive** to finish the change.
+6. Choose **Archive** to finish the change. It runs `openspec archive`, syncing specs first; from
+   its arrow, **Archive without sync** skips the spec sync. If the archive fails, a prompt to fix it
+   is placed in the current chat.
 
-A workflow button prepares a draft in the current chat for you to send; from its arrow, click **New
-chat** and **New worktree** to start the workflow separately.
+Other workflow buttons prepare a draft in the current chat for you to send; from a button's arrow,
+click **New chat** and **New worktree** to start the workflow separately.
 
 ## The tour
 
 **Board.** Changes grouped by stage, with task progress and workflow actions. Search changes,
-collapse stages, or use **Archive all** for completed changes. Use **Refresh** after agent edits.
+collapse stages, or use **Archive all** to archive every completed change; a new session opens only
+to fix archives that fail. Use **Refresh** after agent edits.
 
 **Change view.** Read planning documents and tasks. Edit **Goal** and **Labels**, or generate them
 with your Small Model.

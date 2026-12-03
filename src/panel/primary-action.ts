@@ -8,7 +8,8 @@ import {
   type WorkflowIntent,
 } from "./workflow.js";
 
-export type PrimaryIntent = WorkflowIntent;
+/** `archive:current` archives through the CLI; `archive:skip-specs` does so without syncing. */
+export type PrimaryIntent = WorkflowIntent | "archive:skip-specs";
 type State = {
   id: string;
   stage: Stage;
@@ -92,22 +93,36 @@ export function mountPrimaryAction(root: HTMLElement) {
         }
         const label = actionLabel(workflow);
         const destinations = workflowDestinations(workflow);
-        const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+        const direct = workflow === "archive";
+        const hint = direct
+          ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat or worktree."
+          : `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+        const off = next.disabled || next.pending;
         control.handle.update({
           label,
           variant: workflow === offered[0] ? "default" : "secondary",
           tooltip: hint,
-          disabled: next.disabled || next.pending,
+          menuLabel: direct ? "More archive actions" : `Run ${label} in`,
+          disabled: off,
           identity: JSON.stringify([next.id, next.stage, next.action]),
           activate: () => next.action(`${workflow}:current`),
-          items: destinations
-            .filter((destination) => destination !== "current")
-            .map((destination) => ({
-              id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
-              disabled: next.disabled || next.pending,
-            })),
+          items: [
+            ...(direct
+              ? [
+                  { id: "skip-specs", label: "Archive without sync", disabled: off },
+                  { separator: true as const },
+                ]
+              : []),
+            ...destinations
+              .filter((destination) => destination !== "current")
+              .map((destination) => ({
+                id: destination,
+                label: destination === "chat" ? "New chat" : "New worktree",
+                disabled: off,
+              })),
+          ],
           select: (id) => {
+            if (direct && id === "skip-specs") return next.action("archive:skip-specs");
             const destination = destinations.find((item) => item !== "current" && item === id);
             if (destination) next.action(`${workflow}:${destination}`);
           },

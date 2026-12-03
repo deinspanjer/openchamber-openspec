@@ -1,5 +1,7 @@
-import type { HostClient } from "@openchamber/sdk";
+import { HostRequestError, type HostClient } from "@openchamber/sdk";
 import {
+  archiveCommand,
+  decodeArchiveResult,
   decodeTaskResponse,
   decodeListing,
   decodeSummaries,
@@ -20,6 +22,7 @@ import {
   type Metadata,
   type Task,
   type ListingEntry,
+  type ArchiveResult,
 } from "../contracts.js";
 import type { ChangeSummary } from "../model.js";
 export type { BoardScope, BoardAction, BoardRequest, ProjectConfig } from "../contracts.js";
@@ -365,6 +368,34 @@ export function createClient(host: HostClient) {
           "Creation outcome is unknown.",
           "unknown",
         );
+    },
+    /**
+     * Archives through the CLI. Refusals before dispatch throw; any result after dispatch that does
+     * not confirm the archive, including an unknown outcome, is returned as `failed` evidence.
+     */
+    archive: async (
+      scope: Scope,
+      change: string,
+      { skipSpecs = false } = {},
+    ): Promise<ArchiveResult> => {
+      try {
+        return decode(
+          await request("/archive", { ...scoped(scope), change, skipSpecs }),
+          decodeArchiveResult,
+        );
+      } catch (caught) {
+        const uncertain =
+          (caught instanceof ServiceRequestError &&
+            (caught.outcome === "unknown" || caught.code === "BAD_SERVICE_DATA")) ||
+          (caught instanceof HostRequestError &&
+            ["REQUEST_FAILED", "HOST_TIMEOUT", "RESPONSE_TOO_LARGE"].includes(caught.code));
+        if (!uncertain) throw caught;
+        return {
+          outcome: "failed",
+          command: archiveCommand(change, skipSpecs),
+          output: `The archive outcome is unknown: ${caught.message}`,
+        };
+      }
     },
     delete: async (scope: Scope, change: string): Promise<void> => {
       let value: Record<string, unknown>;
