@@ -165,7 +165,7 @@ export function createClient(host: HostClient) {
         "/board-request",
         { ...boardScope(scope), requestId, ...action, ...options },
         (value) => {
-        if (record(value).requestId !== requestId) throw invalid();
+          if (record(value).requestId !== requestId) throw invalid();
         },
       ),
     claimBoardRequest: async (scope: BoardScope) =>
