@@ -83,6 +83,7 @@ function hostHtml(status = false) {
     let archived = [];
     let archiveFailure = false;
     let skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-verify-change", "openspec-archive-change"];
+    window.__defaultSkills = [...skills];
     let specIds = ["search", "users"];
     let specFailure = false;
     let projectConfig = "config.yaml";
@@ -143,6 +144,9 @@ function hostHtml(status = false) {
     window.__skills = value => { skills = value; };
     let profile = null;
     window.__profile = value => { profile = value; };
+    let holdSkills = false;
+    const pendingSkills = [];
+    window.__holdSkills = () => { holdSkills = true; };
     window.__specs = value => { specIds = value; };
     window.__specFailure = () => { specFailure = true; };
     window.__storageFailure = value => { storageFailure = value; };
@@ -417,7 +421,11 @@ function hostHtml(status = false) {
         if (body.expectedPlanning && body.expectedPlanning !== currentPlanning) {
           send({error:{code:"PLANNING_CHANGED",message:"Planning target changed. Refresh to establish the new scope."}},409); return;
         }
-        if (path === "/project/skills") { send({ location: "project", skills, profile }); return; }
+        if (path === "/project/skills") {
+          const finish = () => send({ location: "project", skills, profile });
+          if (holdSkills) pendingSkills.push(finish); else finish();
+          return;
+        }
         if (path === "/project/config/document") {
           const finish = () => send({ root: body.expectedRoot, planning: body.expectedPlanning, config: projectConfig, content: projectConfig ? (documents[projectConfig] ?? "schema: spec-driven\\n") : null });
           if (holdConfig) pendingConfigs.push(finish); else finish();
@@ -7441,6 +7449,54 @@ test("archive all submits one completed-only prompt and preserves rail/page fres
       );
       await page.close();
     }
+  });
+});
+
+test("archive all invokes the bulk archive skill only when the skills read reports it", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() => __skills([...__defaultSkills, "openspec-bulk-archive-change"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/project/skills").length >= 3,
+    );
+    await confirmArchive(panel);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    const { text } = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.match(text, /load and invoke the openspec-bulk-archive-change skill/);
+    assert.doesNotMatch(text, /openspec-archive-change/);
+    for (const pattern of [/positive task total/, /offer only qualifying changes/])
+      assert.match(text, pattern);
+    await page.close();
+  });
+});
+
+test("archive all keeps the sequential prompt while a refreshed skills read is pending", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() => __skills([...__defaultSkills, "openspec-bulk-archive-change"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/project/skills").length >= 3,
+    );
+    await page.evaluate(() => {
+      __skills(__defaultSkills);
+      __holdSkills();
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(() => __completed.filter((p) => p === "/summaries").length >= 4);
+    await confirmArchive(panel);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    const { text } = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.doesNotMatch(text, /openspec-bulk-archive-change/);
+    assert.match(text, /load and invoke the openspec-archive-change skill/);
+    await page.close();
   });
 });
 

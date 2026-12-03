@@ -115,13 +115,19 @@ test("project authoring skills extends discovery without losing core workflow sk
         [join(root, ".opencode"), "openspec-create-config"],
         [join(process.env.HOME, ".agents"), "openspec-update-config"],
         [join(root, ".agents"), "openspec-propose"],
+        [join(process.env.XDG_CONFIG_HOME, "opencode"), "openspec-bulk-archive-change"],
       ]) {
         await mkdir(join(base, "skills", skill), { recursive: true });
         await writeFile(join(base, "skills", skill, "SKILL.md"), "# Skill");
       }
       assert.deepEqual(await read(), {
         location: "both",
-        skills: ["openspec-propose", "openspec-create-config", "openspec-update-config"],
+        skills: [
+          "openspec-propose",
+          "openspec-create-config",
+          "openspec-update-config",
+          "openspec-bulk-archive-change",
+        ],
         profile: coreProfile,
       });
       await rm(join(root, ".opencode"), { recursive: true });
