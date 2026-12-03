@@ -68,6 +68,13 @@ not landed** until its archive folder reaches the base branch (`origin/HEAD`, `o
 `origin/master`, `main` or `master`, otherwise `HEAD`). Fetch to notice a merged remote branch.
 Without Git, or with shared planning, the row disappears when the change is archived.
 
+**Linking a chat.** Workflows link their chat to the change. To link a chat yourself, choose
+**OpenSpec** in the composer's attach menu, pick the change and send your message. The board then
+shows the chat's activity on that change. Remove the link from the chat's context sources. The
+message carries the change as a link to this repository with `?change=<name>`; clicking it, the chip
+or its context sources row opens the change on the board. The extension asks once for permission to
+claim these links.
+
 Having trouble?
 [Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).
 
