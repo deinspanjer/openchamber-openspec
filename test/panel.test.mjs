@@ -3386,6 +3386,131 @@ test(
 );
 
 test(
+  "status descendant turn detection follows parent chains to an active-to-idle transition",
+  { skip: workStatusDisabled },
+  async () => {
+    const bundle = await build({
+      entryPoints: ["src/panel/subagent-turns.ts"],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      write: false,
+    });
+    const { finishedDescendantTurn } = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
+    );
+    const tree = (activity) => [
+      { id: "shown", parentId: null, activity: "running" },
+      { id: "child", parentId: "shown", activity: "idle" },
+      { id: "grandchild", parentId: "child", activity },
+      { id: "loop-a", parentId: "loop-b", activity },
+      { id: "loop-b", parentId: "loop-a", activity: "idle" },
+      { id: "sibling", parentId: null, activity },
+    ];
+    const finished = (before, after, records = tree) =>
+      finishedDescendantTurn("shown", records(before), records(after));
+    for (const active of ["running", "retrying", "waiting-permission", "waiting-question"])
+      assert.equal(finished(active, "idle"), true, active);
+    assert.equal(finished("running", "running"), false, "still running");
+    assert.equal(finished("idle", "idle"), false, "initial idle record");
+    assert.equal(finished("unknown", "idle"), false, "unknown is not a turn start");
+    assert.equal(finished("running", "unknown"), false, "unknown is not a turn end");
+    const unrelated = (activity) => tree(activity).filter((record) => record.id !== "grandchild");
+    assert.equal(finished("running", "idle", unrelated), false, "sibling and parent cycle");
+    assert.equal(
+      finishedDescendantTurn("shown", tree("running"), tree("idle").slice(0, 2)),
+      false,
+      "a record missing from the next snapshot",
+    );
+    assert.equal(finishedDescendantTurn("shown", null, tree("idle")), false, "no baseline");
+    assert.equal(
+      finishedDescendantTurn(
+        "shown",
+        [{ id: "shown", parentId: null, activity: "running" }],
+        [{ id: "shown", parentId: null, activity: "idle" }],
+      ),
+      false,
+      "the shown session reports its own turns through lifecycle events",
+    );
+  },
+);
+
+test(
+  "status re-reads once when a nested subagent finishes a turn and not for unrelated sessions",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      const settle = () =>
+        section
+          .locator("body")
+          .evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+      const listings = () =>
+        page.evaluate(() => __requests.filter((r) => r.path === "/changes").length);
+      const publish = (grandchild, unrelated) =>
+        page.evaluate(
+          ({ grandchild, unrelated }) => {
+            const record = (id, parentId, activity, items = []) => ({
+              id,
+              title: id,
+              projectId: "origin-project",
+              directory,
+              parentId,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              worktree: null,
+              activity,
+              outcome: null,
+              items,
+            });
+            __sessions([
+              record("fixture-session", null, "running", [
+                {
+                  id: "first-change",
+                  data: {
+                    directory,
+                    root,
+                    planning: "fixture-planning",
+                    change: "first-change",
+                    collection: "active",
+                  },
+                },
+              ]),
+              record("subagent", "fixture-session", "idle"),
+              record("nested-subagent", "subagent", grandchild),
+              record("unrelated", null, unrelated),
+            ]);
+          },
+          { grandchild, unrelated },
+        );
+      await publish("running", "running");
+      const row = section.locator('article[data-change="first-change"]');
+      await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      await settle();
+      const before = await listings();
+      await page.evaluate(() => __edit("changed"));
+      await publish("idle", "running");
+      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      await settle();
+      assert.equal(await listings(), before + 1);
+      await publish("idle", "idle");
+      await settle();
+      await settle();
+      assert.equal(await listings(), before + 1);
+    });
+  },
+);
+
+test(
   "status compact rows retain Open focus across activity renders and native touch sizing across refresh",
   { skip: workStatusDisabled },
   async () => {

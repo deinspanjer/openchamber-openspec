@@ -11,6 +11,7 @@ import { inspectChatDestination } from "./worktree.js";
 import { contextKey, inferredTracking } from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
 import { activityState } from "./activity.js";
+import { finishedDescendantTurn } from "./subagent-turns.js";
 import { tooltip, setTooltips } from "./tooltips.js";
 import { createIcon } from "./button-icon.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
@@ -28,6 +29,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   let listing: Listing | null = null;
   let snapshot: GuestSessionsSnapshot | null = null;
   let offSessions: (() => void) | undefined;
+  let observedSessions: GuestSessionsSnapshot["sessions"] | null = null;
   let project: { id: string } | null = null;
   let device = false;
   let epoch = 0;
@@ -290,6 +292,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         const off = await host.onSessions(project.id, (value) => {
           if (!valid()) return;
           snapshot = value;
+          if (finishedDescendantTurn(sessionId, observedSessions, value.sessions)) queueRead();
+          observedSessions = value.sessions;
           if (scope) {
             const names = inferredTracking(
               scope,
@@ -402,6 +406,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     listing = null;
     project = null;
     snapshot = null;
+    observedSessions = null;
     offSessions?.();
     offSessions = undefined;
     rows = [];
