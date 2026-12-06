@@ -33,7 +33,10 @@ export function createBoardTelemetry(dataDir?: string): BoardTelemetry {
       return {};
     }
   };
-  const optOut = () => (current ??= stored().then((settings) => settings[KEY] !== false));
+  // A read waits for every write the service already accepted, so a client reconciling an
+  // uncertain save observes that write rather than the value it replaced.
+  const optOut = () =>
+    writes.then(() => (current ??= stored().then((settings) => settings[KEY] !== false)));
   const setOptOut = (value: boolean): Promise<boolean> => {
     const write = writes.then(async () => {
       if (file) {

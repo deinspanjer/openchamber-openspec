@@ -1563,6 +1563,21 @@ test("board CLI children opt out of telemetry only while the board-only mode is 
   });
 });
 
+test("a board telemetry read waits for a write the service already accepted", async () => {
+  await withTelemetryProbe(async ({ root, service }) => {
+    const dataDir = join(root, "data");
+    await mkdir(dataDir);
+    await service(dataDir, async (post) => {
+      assert.deepEqual(await post("/settings/board-telemetry"), { enabled: true });
+      // The read follows the write; it must not answer from the value the write replaces.
+      const write = post("/settings/board-telemetry", { enabled: false });
+      const read = post("/settings/board-telemetry");
+      assert.deepEqual(await write, { enabled: false });
+      assert.deepEqual(await read, { enabled: false });
+    });
+  });
+});
+
 test("board-only telemetry mode survives a service restart and defaults on", async () => {
   await withTelemetryProbe(async ({ root, seen, service }) => {
     const dataDir = join(root, "data");
