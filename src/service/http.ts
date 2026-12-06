@@ -158,6 +158,9 @@ export function createOpenSpecService(
         mutationDispatched = true;
       };
       const checkedRunner: CommandRunner = async (directory, args, _remaining, runOptions) => {
+        // Read the opt-out first: it can wait for a pending settings write, and the budget and the
+        // mutation's dispatch must count from after that wait.
+        const optOutTelemetry = await boardTelemetry.optOut();
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (
@@ -167,7 +170,6 @@ export function createOpenSpecService(
           (args[0] === "config" && args[1] === "set")
         )
           beforeMutation();
-        const optOutTelemetry = await boardTelemetry.optOut();
         const result = await runner(directory, args, remaining, {
           ...runOptions,
           ...(optOutTelemetry ? { optOutTelemetry } : {}),

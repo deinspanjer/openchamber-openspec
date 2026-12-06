@@ -2,6 +2,7 @@ import { createOpenSpecService } from "./service/http.js";
 import { createServiceHost, OPENCHAMBER_SERVICE_DATA_DIR, type JsonValue } from "@openchamber/sdk";
 
 export { createOpenSpecService } from "./service/http.js";
+export { createBoardTelemetry } from "./service/board-telemetry.js";
 export { runOpenSpec, resolveOpenSpecLaunch, resolveWindowsCommand } from "./service/cli.js";
 
 export function createHostedService(env: NodeJS.ProcessEnv = process.env) {

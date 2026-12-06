@@ -1564,18 +1564,19 @@ test("board CLI children opt out of telemetry only while the board-only mode is 
 });
 
 test("a board telemetry read waits for a write the service already accepted", async () => {
-  await withTelemetryProbe(async ({ root, service }) => {
-    const dataDir = join(root, "data");
-    await mkdir(dataDir);
-    await service(dataDir, async (post) => {
-      assert.deepEqual(await post("/settings/board-telemetry"), { enabled: true });
-      // The read follows the write; it must not answer from the value the write replaces.
-      const write = post("/settings/board-telemetry", { enabled: false });
-      const read = post("/settings/board-telemetry");
-      assert.deepEqual(await write, { enabled: false });
-      assert.deepEqual(await read, { enabled: false });
-    });
-  });
+  const { createBoardTelemetry } = await import("../service/main.js");
+  const root = await mkdtemp(join(tempDirectory, "openspec-board-telemetry-store-"));
+  try {
+    const store = createBoardTelemetry(root);
+    assert.equal(await store.optOut(), true);
+    // Queued after the write, the read must not answer from the value the write replaces.
+    const write = store.setOptOut(false);
+    const read = store.optOut();
+    assert.equal(await write, false);
+    assert.equal(await read, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("board-only telemetry mode survives a service restart and defaults on", async () => {
