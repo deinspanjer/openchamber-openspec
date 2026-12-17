@@ -125,17 +125,20 @@ export function pendingArchivesById(
   const latest = new Map<string, { date: string; entry: PendingArchive }>();
   for (const { name, completedTasks, totalTasks } of entries) {
     const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
-    // A folder named exactly like a requested change is that change's undated archive, even when
-    // the change's own name starts with a date.
-    const matches: [id: string, date: string][] = [];
-    if (requested.has(name)) matches.push([name, ""]);
-    if (dated && requested.has(dated[2]!)) matches.push([dated[2]!, dated[1]!]);
-    for (const [id, date] of matches) {
-      if (!isChangeName(id)) continue;
-      const prior = latest.get(id);
-      if (!prior || date > prior.date)
-        latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
-    }
+    // Each folder belongs to one change. OpenSpec dates every archive, so a dated folder belongs
+    // to its stripped name when that was requested; otherwise a folder named exactly like a
+    // requested change is that change's undated archive, even when the name starts with a date.
+    const match: [id: string, date: string] | null =
+      dated && requested.has(dated[2]!)
+        ? [dated[2]!, dated[1]!]
+        : requested.has(name)
+          ? [name, ""]
+          : null;
+    if (!match || !isChangeName(match[0])) continue;
+    const [id, date] = match;
+    const prior = latest.get(id);
+    if (!prior || date > prior.date)
+      latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
   }
   return [...latest.values()]
     .map(({ entry }) => entry)

@@ -54,6 +54,14 @@ test("pending archives keep an undated archive of a change whose name starts wit
     ),
     [{ id: "2026-12-17-release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
   );
+  // One folder never yields two rows: OpenSpec's dated archive of `release` wins.
+  assert.deepEqual(
+    pendingArchivesById(
+      [{ name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
+      new Set(["release", "2026-12-17-release"]),
+    ),
+    [{ id: "release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
+  );
 });
 
 test("archive lookup checks every valid link missing from the listing, in order", () => {
