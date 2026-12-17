@@ -104,17 +104,14 @@ export type TrackedRow = {
 export const MAX_ARCHIVE_LOOKUP = 32;
 
 /**
- * Chooses which tracking candidates need a pending-archive lookup: every valid change name missing
- * from the active listing, in precedence order and bounded, so a later archived candidate behind a
- * deleted or landed one is still found.
+ * Chooses which linked changes need a pending-archive lookup: every valid change name missing from
+ * the active listing, in link order. Callers request them in batches of `MAX_ARCHIVE_LOOKUP`.
  */
 export function archiveLookup(
   candidates: string[],
   active: { has(id: string): boolean },
 ): string[] {
-  return candidates
-    .filter((id) => !active.has(id) && isChangeName(id))
-    .slice(0, MAX_ARCHIVE_LOOKUP);
+  return candidates.filter((id) => !active.has(id) && isChangeName(id));
 }
 
 /**

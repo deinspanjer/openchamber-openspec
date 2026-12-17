@@ -42,7 +42,7 @@ test("pending archives map dated folder names to ids and keep the latest archive
   );
 });
 
-test("archive lookup checks every valid candidate missing from the listing, in order and bounded", () => {
+test("archive lookup checks every valid link missing from the listing, in order", () => {
   assert.deepEqual(
     archiveLookup(
       ["deleted-change", "live-change", "Feature/x", "archived-change"],
@@ -51,5 +51,5 @@ test("archive lookup checks every valid candidate missing from the listing, in o
     ["deleted-change", "archived-change"],
   );
   const many = Array.from({ length: 40 }, (_, index) => `change-${index}`);
-  assert.deepEqual(archiveLookup(many, new Set()), many.slice(0, 32));
+  assert.deepEqual(archiveLookup(many, new Set()), many);
 });

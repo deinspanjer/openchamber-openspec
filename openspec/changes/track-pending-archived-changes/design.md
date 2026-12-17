@@ -52,10 +52,10 @@ with an optional date prefix, and unique ids.
 
 `linkedChanges` in `src/panel/tracked-change.ts` returns every scope-matching linked change of the
 current chat, active or not, in link order. `read()` looks up every linked change missing from the
-active listing (`archiveLookup` in `src/model.ts`, bounded to 32), so an archived link behind a
-deleted or landed one is still found. Only when such a link exists does it call `/pending-archives`.
-A chat whose links are all active makes no extra call. A link to a long-landed change still runs the
-CLI and Git on each read; that is the cost of not storing archive state.
+active listing (`archiveLookup` in `src/model.ts`), in requests of at most 32 links, so an archived
+link behind deleted or landed ones is still found. Only when such a link exists does it call
+`/pending-archives`. A chat whose links are all active makes no extra call. A link to a long-landed
+change still runs the CLI and Git on each read; that is the cost of not storing archive state.
 
 The linked list is kept beside the selection for the `onSessions` re-resolve. A snapshot with the
 same links does not read again; one with different links queues a read, because a new link may be an
@@ -63,7 +63,11 @@ archive that was not looked up. After the lookup, `read()` also compares the lin
 snapshot's and reads again when they differ.
 
 Rows are the active tracked changes, then each unlanded archive of a linked change that is not
-active. An active change wins over an archive of the same name.
+active. An active change wins over an archive of the same name. A row whose change just left the
+listing stays mounted, stale, until the lookup decides, so the active-to-archived transition keeps
+its element, focus and layout. The lookup's result is applied before the active summaries are read,
+so a failed summary read cannot keep a landed archive. A failed lookup keeps the archived rows
+already shown as stale, reports the failure in a toast and still reads the active rows.
 
 ### Archived row
 

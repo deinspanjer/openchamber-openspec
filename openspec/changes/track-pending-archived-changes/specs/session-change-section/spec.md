@@ -7,6 +7,111 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Use session links instead of manual tracking lists
+
+The section SHALL derive membership from real current-chat change links, whether created by Track or
+ordinary workflow linking. It SHALL expose Untrack in this chat through More for active changes,
+using the shared link semantics; an archived row that has not landed offers no Untrack. It SHALL NOT
+read, write or delete legacy manual-tracking storage, create a saved visibility list, or add a
+session picker, inline creation form, row disclosure or Collapse/Expand all control.
+
+#### Scenario: Legacy manual list
+
+- **WHEN** a session has a legacy saved list different from its current explicit links
+- **THEN** the section uses only matching explicit links and does not access that saved list
+
+#### Scenario: No matching change
+
+- **WHEN** the scoped listing and required link coverage confirm no qualifying current-chat link
+- **THEN** the section has no tracked rows
+- **AND** changes are linked through Track in the main panel or existing workflow linking, not a
+  separate Work Status tracking list
+
+#### Scenario: Untrack from More
+
+- **WHEN** Untrack in this chat succeeds for a Work Status row
+- **THEN** that row disappears after authoritative link removal
+- **AND** other changes and other chats' links remain untouched
+
+### Requirement: Show borderless tracked-change rows
+
+Each tracked active change SHALL use a borderless row with a passive activity icon, clickable name
+and inline workflow controls, with More before the labelled primary and no separate destination
+arrow. A slim native-themed bar underneath SHALL show meaningful progress using the main board's
+task or planning-artefact metric. Exact progress and activity SHALL remain accessible and available
+in enabled tooltips, without visible counts.
+
+#### Scenario: Apply the show non-expandable activity and progress rows constraints
+
+- **WHEN** the enabled section shows an active linked change
+- **THEN** it uses the main List's workflow selection, primary captions, destinations and guards
+- **AND** the primary action prepares the current-chat draft; More contains alternate destinations,
+  applicable secondary workflows and Untrack in this chat
+- **AND** More remains available when any of those choices are available and is omitted otherwise
+- **AND** no labels, copied board toolbar or board stage-section controls are introduced
+- **AND** rows add no individual border, card background or disclosure control
+- **AND** the host's section surface is not duplicated by a guest wrapper
+- **AND** no tracked-count caption, separate Open button, progress ring, goal, expansion toggle or
+  hidden detail strip is introduced
+
+#### Scenario: Complete change
+
+- **WHEN** a tracked change has one completed task out of one
+- **THEN** accessible progress reads `1 of 1 tasks complete` and the slim task bar is full
+- **AND** no task-count caption is visible
+- **AND** task completion does not imply running activity or verification
+
+#### Scenario: Tasks added to a taskless change
+
+- **WHEN** a tracked change has zero tasks
+- **THEN** the row exposes `No tasks` without an invented task percentage or task progressbar
+- **AND** any planning-artefact bar uses actual planning readiness, names that distinct metric
+  accessibly and does not imply task completion
+- **AND** its passive activity slot, name and applicable workflow controls remain
+- **WHEN** a subsequent scoped read reports tasks
+- **THEN** accessible exact task counts and the task progress bar update from those counts
+
+#### Scenario: Planning progress
+
+- **WHEN** a tracked planning change has current artefact readiness but no task progress
+- **THEN** its bar reflects that artefact readiness using the main board's progress semantics
+- **AND** exact artefact progress is accessible without a visible count or percentage caption
+
+#### Scenario: Long name
+
+- **WHEN** a name cannot fit alongside the native actions
+- **THEN** it truncates accessibly before any action target is reduced
+
+#### Scenario: Actions fit within the section
+
+- **WHEN** the native workflow controls fit in the Work Status action strip
+- **THEN** the full controls and the final primary button's native edge treatment are visible
+  without horizontal scrolling or clipping at the strip or iframe edge
+
+#### Scenario: Keyboard reveals a scrolled action
+
+- **WHEN** the native controls cannot fit together, but each target can fit within the strip
+- **THEN** native horizontal panning can fully reveal each action individually
+- **AND** Tab and Shift+Tab reveal the full focused action, including the final primary button's
+  trailing clearance; resizing preserves reveal of an applicable focused action
+- **AND** revealing an action scrolls only the local strip, without reducing targets, moving focus
+  away from the target or dispatching an action
+
+#### Scenario: Refresh retains stale counts
+
+- **WHEN** a same-context refresh is pending and already-shown rows still belong
+- **THEN** those rows and their progress remain mounted and the retained rows and footer do not
+  shift while the refresh control spins
+- **AND** the rows remain inactive without inline loading text, counts retain their accessible
+  `Last known` label and stale data enables no navigation, workflow or Untrack
+- **AND** authoritative removal or context replacement still retires affected rows
+
+#### Scenario: Archived row that has not landed
+
+- **WHEN** a linked change is archived and its archive has not landed
+- **THEN** its borderless row keeps the activity icon, name and archive progress, with a disabled
+  name and no workflow controls, More or Untrack
+
 ### Requirement: Display active and unlanded archived automatic changes
 
 Automatic tracking SHALL be intersected with the fresh active listing and the current chat's
@@ -44,9 +149,10 @@ reload the main board to populate its own rows. Missing or malformed data SHALL 
 workflow readiness.
 
 The section SHALL request pending archives only for current-chat links whose change is missing from
-the active listing, and SHALL look up every such link in one bounded request. Task counts for an
-archived change that has not landed SHALL come from the scoped archived listing. The service SHALL
-answer without running the CLI or Git when no archive folder matches a requested change.
+the active listing, and SHALL look up every such link in requests of at most 32 links each. A failed
+lookup SHALL keep archived rows already shown as stale and SHALL NOT block active rows. Task counts
+for an archived change that has not landed SHALL come from the scoped archived listing. The service
+SHALL answer without running the CLI or Git when no archive folder matches a requested change.
 
 #### Scenario: One tracked among many
 
@@ -81,7 +187,7 @@ answer without running the CLI or Git when no archive folder matches a requested
 #### Scenario: Linked change left the listing
 
 - **WHEN** a current-chat link's change is missing from the active listing
-- **THEN** the read makes one pending-archive request for every such link
+- **THEN** the read looks up every such link, 32 links per pending-archive request
 - **AND** later session snapshots with the same links do not trigger another read
 
 #### Scenario: Archived link behind a deleted link
