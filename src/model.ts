@@ -120,16 +120,22 @@ export function archiveLookup(
  */
 export function pendingArchivesById(
   entries: { name: string; completedTasks: number; totalTasks: number }[],
+  requested: ReadonlySet<string>,
 ): PendingArchive[] {
   const latest = new Map<string, { date: string; entry: PendingArchive }>();
   for (const { name, completedTasks, totalTasks } of entries) {
     const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
-    const id = dated ? dated[2]! : name;
-    const date = dated ? dated[1]! : "";
-    if (!isChangeName(id)) continue;
-    const prior = latest.get(id);
-    if (!prior || date > prior.date)
-      latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
+    // A folder named exactly like a requested change is that change's undated archive, even when
+    // the change's own name starts with a date.
+    const matches: [id: string, date: string][] = [];
+    if (requested.has(name)) matches.push([name, ""]);
+    if (dated && requested.has(dated[2]!)) matches.push([dated[2]!, dated[1]!]);
+    for (const [id, date] of matches) {
+      if (!isChangeName(id)) continue;
+      const prior = latest.get(id);
+      if (!prior || date > prior.date)
+        latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
+    }
   }
   return [...latest.values()]
     .map(({ entry }) => entry)

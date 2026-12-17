@@ -858,7 +858,10 @@ export function createOpenSpecAdapter(
       value: {
         root: planned.root,
         planning: planned.planning,
-        changes: pendingArchivesById(entries.map(({ id, ...counts }) => ({ name: id, ...counts }))),
+        changes: pendingArchivesById(
+          entries.map(({ id, ...counts }) => ({ name: id, ...counts })),
+          changes,
+        ),
       },
     });
     // Most links that leave the listing were never archived here (deleted changes, worktree names
@@ -870,7 +873,11 @@ export function createOpenSpecAdapter(
       const code = (caught as NodeJS.ErrnoException).code;
       if (code !== "ENOENT" && code !== "ENOTDIR") throw caught;
     }
-    if (!folders.some(archivedAs)) return done([]);
+    if (!folders.some(archivedAs)) {
+      // An empty answer is stamped with the planning identity, so confirm it still holds.
+      await planningScope(planned.root, planned.planning);
+      return done([]);
+    }
     const current = await scoped(directory, expectedRoot, expectedPlanning);
     const entries = (await archivedListing(directory, current)).filter((entry) =>
       archivedAs(entry.id),

@@ -29,16 +29,30 @@ test("stage derivation keeps empty task sets ready and includes skipped custom d
 
 test("pending archives map dated folder names to ids and keep the latest archive of an id", () => {
   assert.deepEqual(
-    pendingArchivesById([
-      { name: "2026-11-02-repeat", completedTasks: 2, totalTasks: 2 },
-      { name: "repeat", completedTasks: 0, totalTasks: 1 },
-      { name: "2026-11-01-repeat", completedTasks: 1, totalTasks: 2 },
-      { name: "undated", completedTasks: 0, totalTasks: 0 },
-    ]),
+    pendingArchivesById(
+      [
+        { name: "2026-11-02-repeat", completedTasks: 2, totalTasks: 2 },
+        { name: "repeat", completedTasks: 0, totalTasks: 1 },
+        { name: "2026-11-01-repeat", completedTasks: 1, totalTasks: 2 },
+        { name: "undated", completedTasks: 0, totalTasks: 0 },
+        { name: "2026-11-03-unrequested", completedTasks: 1, totalTasks: 1 },
+      ],
+      new Set(["repeat", "undated"]),
+    ),
     [
       { id: "repeat", name: "2026-11-02-repeat", completedTasks: 2, totalTasks: 2 },
       { id: "undated", name: "undated", completedTasks: 0, totalTasks: 0 },
     ],
+  );
+});
+
+test("pending archives keep an undated archive of a change whose name starts with a date", () => {
+  assert.deepEqual(
+    pendingArchivesById(
+      [{ name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
+      new Set(["2026-12-17-release"]),
+    ),
+    [{ id: "2026-12-17-release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
   );
 });
 
