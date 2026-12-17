@@ -83,6 +83,7 @@ export function createOpenSpecService(
     now?: () => number;
     /** The service's own data folder, where the board-only telemetry opt-out is kept. */
     dataDir?: string;
+    gitBinary?: string;
   } = {},
 ) {
   const boardTelemetry = createBoardTelemetry(options.dataDir);
@@ -183,6 +184,7 @@ export function createOpenSpecService(
         options.remove,
         beforeMutation,
         metadataWrites,
+        options.gitBinary,
       );
       const expectedRoot =
         body.expectedRoot === undefined ? undefined : requiredString(body, "expectedRoot");
@@ -278,8 +280,13 @@ export function createOpenSpecService(
                           path === "/project/config/document",
                         )
                       : undefined;
+      const pendingWork =
+        path === "/pending-archives"
+          ? adapter.pendingArchives(directory, root(), body.changes, deadline, expectedPlanning)
+          : undefined;
       const extraWork =
         bridgeWork ??
+        pendingWork ??
         (path === "/archived"
           ? adapter.archived(directory, root(), expectedPlanning)
           : path === "/archived/documents"

@@ -2487,6 +2487,10 @@ ${GUEST_UI_LOOK_CSS}`;
       label: total ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete` : void 0
     };
   }
+  var MAX_ARCHIVE_LOOKUP = 32;
+  function archiveLookup(candidates2, active2) {
+    return candidates2.filter((id) => !active2.has(id) && isChangeName(id));
+  }
 
   // src/contracts.ts
   function decodePlanning(value) {
@@ -2553,6 +2557,21 @@ ${GUEST_UI_LOOK_CSS}`;
       planningRoot: string(input.planningRoot),
       changes
     };
+  }
+  function decodePendingArchives(value) {
+    const input = record(value);
+    if (!Array.isArray(input.changes)) throw new Error("Invalid pending archives.");
+    const changes = input.changes.map((item) => {
+      const entry = decodeListingEntry(item);
+      const name = string(record(item).name);
+      if (name !== entry.id && !/^\d{4}-\d{2}-\d{2}-$/.test(name.slice(0, -entry.id.length)))
+        throw new Error("Invalid archive name.");
+      if (!name.endsWith(entry.id)) throw new Error("Invalid archive name.");
+      return { ...entry, name };
+    });
+    if (new Set(changes.map((item) => item.id)).size !== changes.length)
+      throw new Error("Duplicate change.");
+    return { root: string(input.root), planning: decodePlanning(input.planning), changes };
   }
   function decodeMetadata(value) {
     const input = record(value);
@@ -2956,6 +2975,14 @@ ${GUEST_UI_LOOK_CSS}`;
           throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
         return value;
       },
+      pendingArchives: async (scope, changes) => {
+        const value = decode(
+          await request("/pending-archives", { ...scoped(scope), changes }),
+          decodePendingArchives
+        );
+        checkScope(scope, value);
+        return value.changes;
+      },
       archivedDocuments: async (scope, change) => decode(await request("/archived/documents", { ...scoped(scope), change }), decodeDocuments),
       archivedDocument: async (scope, change, artifactId, selector) => {
         const value = record2(
@@ -3257,7 +3284,8 @@ ${GUEST_UI_LOOK_CSS}`;
         runtime: "host",
         permissions: {
           exec: [
-            "openspec"
+            "openspec",
+            "git"
           ]
         }
       }
@@ -3316,6 +3344,19 @@ ${GUEST_UI_LOOK_CSS}`;
     return [...active2].filter(
       (id) => session.items.some((item) => matchesTrackingItem(scope, item, id))
     );
+  }
+  function linkedChanges(scope, snapshot) {
+    if (!scope.sessionId) return [];
+    if (!covered(scope, snapshot)) return null;
+    const session = currentTrackedSession(scope, snapshot);
+    const names2 = [];
+    for (const item of session?.items ?? []) {
+      const data = item.data;
+      const change = data && typeof data === "object" && !Array.isArray(data) ? data.change : void 0;
+      if (typeof change === "string" && !names2.includes(change) && matchesTrackingItem(scope, item, change))
+        names2.push(change);
+    }
+    return names2;
   }
   async function changeTracking(host2, client, notify, scope, change, link, current, canDispatch) {
     const action = link ? "track" : "untrack";
@@ -3381,7 +3422,10 @@ ${GUEST_UI_LOOK_CSS}`;
               (key) => typeof identity[key] === "string"
             ) || identity.sessionId !== null && typeof identity.sessionId !== "string" || !Array.isArray(snapshot.rows))
               continue;
-            const rows = snapshot.rows.map((row) => decodeListingEntry(row));
+            const rows = snapshot.rows.map((row) => {
+              const entry2 = decodeListingEntry(row);
+              return row.archived === true ? { ...entry2, archived: true } : entry2;
+            });
             remember({ identity, rows });
           } catch {
           }
@@ -4341,6 +4385,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let waitingCoverage = false;
     let error = "";
     let selected = [];
+    let linked = [];
     let rows = [];
     const pending = /* @__PURE__ */ new Set();
     const mounted2 = /* @__PURE__ */ new Map();
@@ -4524,13 +4569,17 @@ Check archival prerequisites, including verification and spec synchronisation; d
       lastKnown.className = "status-stale";
       lastKnown.textContent = "Last known";
       lastKnown.hidden = true;
+      const archived = document.createElement("span");
+      archived.className = "status-archived";
+      archived.textContent = "Archived \xB7 not landed";
+      archived.hidden = true;
       const actions2 = document.createElement("span");
       actions2.className = "status-actions";
       const workflow = mountPrimaryAction(actions2, menus, { combined: true });
       const track = document.createElement("div");
       track.className = "status-progress";
       const progress = mountProgress(track, { value: 0 });
-      line.append(activity, title, lastKnown, actions2);
+      line.append(activity, title, lastKnown, archived, actions2);
       element.append(line, track);
       let glyph = "";
       return {
@@ -4539,7 +4588,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
         update(row) {
           const live = ready2 && row.live;
           element.dataset.stale = String(!live);
-          open.update({ disabled: !live });
+          element.dataset.archived = String(!!row.archived);
+          archived.hidden = !row.archived;
+          open.update({ disabled: !live || !!row.archived });
           lastKnown.hidden = live || reading;
           const captured = scope;
           const session = captured && currentTrackedSession(captured, snapshot);
@@ -4561,7 +4612,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           tooltip(bar, counts);
           name.setAttribute(
             "aria-description",
-            row.unavailable ? `${counts}. Workflow data unavailable.` : counts
+            row.archived ? `Archived, not landed. ${counts}` : row.unavailable ? `${counts}. Workflow data unavailable.` : counts
           );
           tooltip(name, id);
           const change = row.change;
@@ -4651,7 +4702,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           selected = [];
           waitingCoverage = false;
         }
-        rows = rows.filter((row) => active2.has(row.id));
+        rows = rows.filter((row) => active2.has(row.id) || linked.includes(row.id));
         selected = selected.filter((id) => active2.has(id));
         render();
         if (!project) {
@@ -4672,14 +4723,15 @@ Check archival prerequisites, including verification and spec synchronisation; d
                 snapshot,
                 new Set((listing?.changes ?? []).map((item) => item.id))
               );
-              if (names3 === null) {
+              const all2 = linkedChanges(scope, snapshot);
+              if (names3 === null || all2 === null) {
                 waitingCoverage = true;
                 ready2 = false;
                 rows = rows.map((row) => ({ ...row, live: false }));
                 reportMetadata();
-              } else if (waitingCoverage || names3.join("\0") !== selected.join("\0")) {
+              } else if (waitingCoverage || names3.join("\0") !== selected.join("\0") || all2.join("\0") !== linked.join("\0")) {
                 waitingCoverage = false;
-                rows = rows.filter((row) => names3.includes(row.id));
+                rows = rows.filter((row) => all2.includes(row.id));
                 queueRead();
               }
             }
@@ -4716,14 +4768,50 @@ Check archival prerequisites, including verification and spec synchronisation; d
           reportMetadata();
           return;
         }
+        const all = linkedChanges(captured, snapshot) ?? [];
         selected = names2;
-        rows = rows.filter((row) => selected.includes(row.id));
+        linked = all;
+        rows = rows.filter((row) => all.includes(row.id));
         const restored = await cache.restore(captured, device2);
         if (!current(captured, generation)) return;
-        const matches = () => trackedChanges(captured, snapshot, active2)?.join("\0") === names2.join("\0");
+        const matches = () => trackedChanges(captured, snapshot, active2)?.join("\0") === names2.join("\0") && linkedChanges(captured, snapshot)?.join("\0") === all.join("\0");
         if (!matches()) {
           queued = true;
           return;
+        }
+        const lookup = archiveLookup(all, active2);
+        const archivedRows = [];
+        let lookupFailed = false;
+        for (let start = 0; start < lookup.length; start += MAX_ARCHIVE_LOOKUP) {
+          const batch = lookup.slice(start, start + MAX_ARCHIVE_LOOKUP);
+          let unlanded = null;
+          try {
+            unlanded = await client.pendingArchives(captured, batch);
+          } catch (caught) {
+            if (caught instanceof ServiceRequestError && ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(caught.code))
+              throw caught;
+          }
+          if (!current(captured, generation)) return;
+          if (!matches()) {
+            queued = true;
+            return;
+          }
+          if (unlanded)
+            archivedRows.push(
+              ...unlanded.filter(({ id }) => batch.includes(id)).map(({ id, completedTasks, totalTasks }) => ({
+                id,
+                completedTasks,
+                totalTasks,
+                archived: true,
+                live: true
+              }))
+            );
+          else {
+            lookupFailed = true;
+            archivedRows.push(
+              ...rows.filter((row) => row.archived && batch.includes(row.id)).map((row) => ({ ...row, live: false }))
+            );
+          }
         }
         const entries = next.changes.filter(({ id }) => selected.includes(id));
         if (entries.length) {
@@ -4739,8 +4827,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
           if (summaries.status === "rejected") {
             const failure = summaries.reason;
             const scopeLost = failure instanceof ServiceRequestError && ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
+            rows = rows.filter((row) => !row.archived && active2.has(row.id));
             if (!rows.length && restored && !scopeLost)
-              rows = restored.filter((row) => names2.includes(row.id)).map((row) => ({ ...row, live: false, unavailable: true }));
+              rows = restored.filter((row) => names2.includes(row.id) && !row.archived).map((row) => ({ ...row, live: false, unavailable: true }));
+            if (!scopeLost) rows = [...rows, ...archivedRows];
             throw failure;
           }
           skills = profile.status === "fulfilled" ? profile.value : null;
@@ -4764,11 +4854,24 @@ Check archival prerequisites, including verification and spec synchronisation; d
         } else {
           rows = [];
         }
+        rows = [...rows, ...archivedRows];
+        if (lookupFailed && !rows.length)
+          throw new Error("Work Status could not check archived changes.");
+        if (lookupFailed)
+          void notify(
+            "error",
+            "Work Status could not check archived changes. Use Refresh to try again."
+          );
         ready2 = true;
         error = "";
         cache.set(
           captured,
-          rows.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })),
+          rows.map(({ id, completedTasks, totalTasks, archived }) => ({
+            id,
+            completedTasks,
+            totalTasks,
+            ...archived ? { archived } : {}
+          })),
           device2
         );
       } catch (caught) {

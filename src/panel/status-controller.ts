@@ -1,6 +1,13 @@
 import type { GuestSessionsSnapshot, HostClient } from "@openchamber/sdk";
 import { mountButton, mountProgress } from "@openchamber/sdk/ui";
-import { changeProgress, deriveChange, type DerivedChange } from "../model.js";
+import {
+  archiveLookup,
+  changeProgress,
+  MAX_ARCHIVE_LOOKUP,
+  deriveChange,
+  type DerivedChange,
+  type PendingArchive,
+} from "../model.js";
 import type { Skills } from "../contracts.js";
 import {
   createClient,
@@ -14,6 +21,7 @@ import {
   changeTracking,
   contextKey,
   currentTrackedSession,
+  linkedChanges,
   trackedChanges,
   trackingItem,
 } from "./tracked-change.js";
@@ -67,6 +75,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   let waitingCoverage = false;
   let error = "";
   let selected: string[] = [];
+  // Every linked change, active or not; inactive ones may be archives that have not landed.
+  let linked: string[] = [];
   let rows: Row[] = [];
   const pending = new Set<string>();
   const mounted = new Map<string, ReturnType<typeof mountRow>>();
@@ -280,13 +290,17 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     lastKnown.className = "status-stale";
     lastKnown.textContent = "Last known";
     lastKnown.hidden = true;
+    const archived = document.createElement("span");
+    archived.className = "status-archived";
+    archived.textContent = "Archived · not landed";
+    archived.hidden = true;
     const actions = document.createElement("span");
     actions.className = "status-actions";
     const workflow = mountPrimaryAction(actions, menus, { combined: true });
     const track = document.createElement("div");
     track.className = "status-progress";
     const progress = mountProgress(track, { value: 0 });
-    line.append(activity, title, lastKnown, actions);
+    line.append(activity, title, lastKnown, archived, actions);
     element.append(line, track);
     let glyph = "";
     return {
@@ -295,7 +309,10 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       update(row: Row) {
         const live = ready && row.live;
         element.dataset.stale = String(!live);
-        open.update({ disabled: !live });
+        element.dataset.archived = String(!!row.archived);
+        archived.hidden = !row.archived;
+        // An archived change is no longer on the board's active listing.
+        open.update({ disabled: !live || !!row.archived });
         lastKnown.hidden = live || reading;
         const captured = scope;
         const session = captured && currentTrackedSession(captured, snapshot);
@@ -325,7 +342,11 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         tooltip(bar, counts);
         name.setAttribute(
           "aria-description",
-          row.unavailable ? `${counts}. Workflow data unavailable.` : counts,
+          row.archived
+            ? `Archived, not landed. ${counts}`
+            : row.unavailable
+              ? `${counts}. Workflow data unavailable.`
+              : counts,
         );
         tooltip(name, id);
         const change = row.change;
@@ -421,7 +442,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         selected = [];
         waitingCoverage = false;
       }
-      rows = rows.filter((row) => active.has(row.id));
+      // A linked row that just left the listing stays, stale, until its archive lookup decides.
+      rows = rows.filter((row) => active.has(row.id) || linked.includes(row.id));
       selected = selected.filter((id) => active.has(id));
       render();
       if (!project) {
@@ -442,14 +464,20 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
               snapshot,
               new Set((listing?.changes ?? []).map((item) => item.id)),
             );
-            if (names === null) {
+            const all = linkedChanges(scope, snapshot);
+            if (names === null || all === null) {
               waitingCoverage = true;
               ready = false;
               rows = rows.map((row) => ({ ...row, live: false }));
               reportMetadata();
-            } else if (waitingCoverage || names.join("\0") !== selected.join("\0")) {
+            } else if (
+              waitingCoverage ||
+              names.join("\0") !== selected.join("\0") ||
+              all.join("\0") !== linked.join("\0")
+            ) {
               waitingCoverage = false;
-              rows = rows.filter((row) => names.includes(row.id));
+              // Linked rows that left the listing stay until the read checks their archives.
+              rows = rows.filter((row) => all.includes(row.id));
               queueRead();
             }
           }
@@ -486,15 +514,62 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         reportMetadata();
         return;
       }
+      const all = linkedChanges(captured, snapshot) ?? [];
       selected = names;
-      rows = rows.filter((row) => selected.includes(row.id));
+      linked = all;
+      rows = rows.filter((row) => all.includes(row.id));
       const restored = await cache.restore(captured, device);
       if (!current(captured, generation)) return;
       const matches = () =>
-        trackedChanges(captured, snapshot, active)?.join("\0") === names.join("\0");
+        trackedChanges(captured, snapshot, active)?.join("\0") === names.join("\0") &&
+        linkedChanges(captured, snapshot)?.join("\0") === all.join("\0");
       if (!matches()) {
         queued = true;
         return;
+      }
+      // Linked changes that left the active listing may be archives that have not landed yet. Each
+      // batch stands alone: a failed one keeps its archived rows already shown, stale, and the
+      // other batches and the active rows still read.
+      const lookup = archiveLookup(all, active);
+      const archivedRows: Row[] = [];
+      let lookupFailed = false;
+      for (let start = 0; start < lookup.length; start += MAX_ARCHIVE_LOOKUP) {
+        const batch = lookup.slice(start, start + MAX_ARCHIVE_LOOKUP);
+        let unlanded: PendingArchive[] | null = null;
+        try {
+          unlanded = await client.pendingArchives(captured, batch);
+        } catch (caught) {
+          if (
+            caught instanceof ServiceRequestError &&
+            ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(caught.code)
+          )
+            throw caught;
+        }
+        if (!current(captured, generation)) return;
+        if (!matches()) {
+          queued = true;
+          return;
+        }
+        if (unlanded)
+          archivedRows.push(
+            ...unlanded
+              .filter(({ id }) => batch.includes(id))
+              .map(({ id, completedTasks, totalTasks }) => ({
+                id,
+                completedTasks,
+                totalTasks,
+                archived: true as const,
+                live: true,
+              })),
+          );
+        else {
+          lookupFailed = true;
+          archivedRows.push(
+            ...rows
+              .filter((row) => row.archived && batch.includes(row.id))
+              .map((row) => ({ ...row, live: false })),
+          );
+        }
       }
       const entries = next.changes.filter(({ id }) => selected.includes(id));
       if (entries.length) {
@@ -512,10 +587,16 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           const scopeLost =
             failure instanceof ServiceRequestError &&
             ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
+          // Apply the archive result even so, so a failed summary read cannot keep a landed
+          // archive. Session snapshots render the shared rows, so this waits until here.
+          rows = rows.filter((row) => !row.archived && active.has(row.id));
           if (!rows.length && restored && !scopeLost)
             rows = restored
-              .filter((row) => names.includes(row.id))
+              // A cached archive is a different change from an active one of the same name.
+              .filter((row) => names.includes(row.id) && !row.archived)
               .map((row) => ({ ...row, live: false, unavailable: true }));
+          // Archive results from a replaced scope do not belong to the new one.
+          if (!scopeLost) rows = [...rows, ...archivedRows];
           throw failure;
         }
         skills = profile.status === "fulfilled" ? profile.value : null;
@@ -539,11 +620,25 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       } else {
         rows = [];
       }
+      rows = [...rows, ...archivedRows];
+      if (lookupFailed && !rows.length)
+        // Nothing shows, but the lookup never established that the archives landed.
+        throw new Error("Work Status could not check archived changes.");
+      if (lookupFailed)
+        void notify(
+          "error",
+          "Work Status could not check archived changes. Use Refresh to try again.",
+        );
       ready = true;
       error = "";
       cache.set(
         captured,
-        rows.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })),
+        rows.map(({ id, completedTasks, totalTasks, archived }) => ({
+          id,
+          completedTasks,
+          totalTasks,
+          ...(archived ? { archived } : {}),
+        })),
         device,
       );
     } catch (caught) {

@@ -344,6 +344,17 @@ function hostHtml(status = false) {
       { id: "second-change", goal: "Review the specs", completedTasks: 0, totalTasks: 0 },
     ];
     window.__addChanges = value => { changes.push(...value); };
+    let unlandedArchives = [];
+    window.__archiveChange = (id) => { const index = changes.findIndex((item) => item.id === id);
+      const [{ completedTasks, totalTasks }] = changes.splice(index, 1);
+      unlandedArchives.push({ id, name: "2026-11-30-" + id, completedTasks, totalTasks }); };
+    window.__land = (id) => { unlandedArchives = unlandedArchives.filter((item) => item.id !== id); };
+    let holdArchiveLookups = false;
+    const pendingLookups = [];
+    window.__holdArchiveLookups = () => { holdArchiveLookups = true; };
+    let failArchiveLookup = false;
+    window.__failArchiveLookup = () => { failArchiveLookup = true; };
+    window.__releaseArchiveLookups = () => { holdArchiveLookups = false; pendingLookups.splice(0).forEach((finish) => finish()); };
     let proposal = "First version of proposal";
     const documents = {};
     let customSelector = "checklist.md";
@@ -625,6 +636,11 @@ function hostHtml(status = false) {
           if (archiveFailure) send({ error: { code: "CLI_UNAVAILABLE", message: "Archived read failed" } }, 503);
           else send({ root: body.directory === directory ? currentRoot : body.directory + "/openspec", changes: archived });
           return;
+        }
+        if (path === "/pending-archives") {
+          if (failArchiveLookup) { failArchiveLookup = false; send({ error: { code: "GIT_FAILED", message: "Git failed" } }, 503); return; }
+          const finish = () => send({ root: currentRoot, planning: currentPlanning, changes: unlandedArchives.filter((item) => body.changes.includes(item.id)) });
+          if (holdArchiveLookups) pendingLookups.push(finish); else finish(); return;
         }
         if (path === "/archived/documents") { send({ documents: [
           { artifactId: "proposal", selector: "proposal.md", label: "proposal.md" },
@@ -10859,6 +10875,398 @@ test(
       await settle();
       await settle();
       assert.equal(await listings(), before + 1);
+    });
+  },
+);
+
+function linkChanges(page, ids) {
+  return page.evaluate(
+    (ids) =>
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ids,
+        },
+      ]),
+    ids,
+  );
+}
+
+test(
+  "status finds an archived link behind an earlier link that no longer resolves",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await page.evaluate(() => __archiveChange("first-change"));
+      await linkChanges(page, ["deleted-change", "first-change"]);
+      const row = section.locator('article[data-change="first-change"]');
+      await row.getByText("Archived · not landed", { exact: true }).waitFor();
+      assert.deepEqual(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/pending-archives").at(-1).body.changes,
+        ),
+        ["deleted-change", "first-change"],
+      );
+    });
+  },
+);
+
+test(
+  "status re-reads when a session update links another change during the archive lookup",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __archiveChange("first-change");
+        __holdArchiveLookups();
+      });
+      await linkChanges(page, ["deleted-change"]);
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/pending-archives"));
+      await linkChanges(page, ["first-change"]);
+      await page.evaluate(() => __releaseArchiveLookups());
+      await section
+        .locator('article[data-change="first-change"]')
+        .getByText("Archived · not landed", { exact: true })
+        .waitFor();
+    });
+  },
+);
+
+test(
+  "status keeps an archived linked change until it lands, checking Git only once it leaves the listing",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const linked = (activity) =>
+        page.evaluate(
+          (activity) =>
+            __sessions([
+              {
+                id: "fixture-session",
+                title: "Fixture",
+                projectId: "origin-project",
+                directory,
+                parentId: null,
+                createdAt: 1,
+                updatedAt: 1,
+                archivedAt: null,
+                worktree: null,
+                activity,
+                outcome: null,
+                items: ["first-change"],
+              },
+            ]),
+          activity,
+        );
+      const count = (path) =>
+        page.evaluate((path) => __requests.filter((r) => r.path === path).length, path);
+      const settle = () =>
+        section
+          .locator("body")
+          .evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+      const section = page.frameLocator("#status");
+      const refresh = section.getByRole("button", { name: "Refresh", exact: true });
+      const idle = section.locator('button[aria-label="Refresh"][aria-busy="false"]');
+      const row = section.locator('article[data-change="first-change"]');
+      const progress = row.getByRole("progressbar", { name: "1 of 2 tasks complete" });
+      await linked("idle");
+      await progress.waitFor();
+      await idle.waitFor();
+      await refresh.click();
+      await idle.waitFor();
+      assert.equal(await count("/pending-archives"), 0);
+
+      await page.evaluate(() => __archiveChange("first-change"));
+      await refresh.click();
+      await row.getByText("Archived · not landed", { exact: true }).waitFor();
+      await idle.waitFor();
+      assert.equal(await progress.count(), 1);
+      assert.equal(
+        await row.getByRole("button", { name: "first-change", exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(await row.locator(".status-actions").isVisible(), false);
+      assert.equal(await count("/pending-archives"), 1);
+
+      const listings = await count("/changes");
+      await linked("running");
+      await row.locator('[data-state="running"]').waitFor();
+      await settle();
+      assert.equal(await count("/changes"), listings, "snapshots must not re-read an archived row");
+
+      await page.evaluate(() => __land("first-change"));
+      await refresh.click();
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      assert.equal(await row.count(), 0);
+    });
+  },
+);
+
+test(
+  "status keeps active rows working when the archive lookup fails",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await page.evaluate(() => __failArchiveLookup());
+      await linkChanges(page, ["first-change", "deleted-change"]);
+      const row = section.locator('article[data-change="first-change"]');
+      await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      assert.equal(
+        await row.getByRole("button", { name: "first-change", exact: true }).isDisabled(),
+        false,
+      );
+      assert.match(
+        await page.evaluate(() => __requests.find((r) => r.path === "toast").body.message),
+        /could not check archived changes/,
+      );
+    });
+  },
+);
+
+test(
+  "status drops a landed archive even when the active summaries fail",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await page.evaluate(() => __archiveChange("second-change"));
+      await linkChanges(page, ["first-change", "second-change"]);
+      const archived = section.locator('article[data-change="second-change"]');
+      await archived.getByText("Archived · not landed", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __land("second-change");
+        __batchReply("unavailable");
+      });
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await archived.waitFor({ state: "detached" });
+      assert.equal(await section.locator('article[data-change="first-change"]').count(), 1);
+    });
+  },
+);
+
+test(
+  "status keeps the same row mounted while an archived change's lookup runs",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await linkChanges(page, ["first-change"]);
+      const row = section.locator('article[data-change="first-change"]');
+      await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      await row.evaluate((node) => (node.dataset.probe = "kept"));
+      await page.evaluate(() => {
+        __archiveChange("first-change");
+        __holdArchiveLookups();
+      });
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/pending-archives"));
+      assert.equal(await row.getAttribute("data-probe"), "kept");
+      await page.evaluate(() => __releaseArchiveLookups());
+      await row.getByText("Archived · not landed", { exact: true }).waitFor();
+      assert.equal(await row.getAttribute("data-probe"), "kept");
+    });
+  },
+);
+
+test(
+  "status looks up every inactive link in batches of 32",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      const deleted = Array.from({ length: 32 }, (_, index) => `deleted-${index}`);
+      await page.evaluate(() => __archiveChange("first-change"));
+      await linkChanges(page, [...deleted, "first-change"]);
+      await section
+        .locator('article[data-change="first-change"]')
+        .getByText("Archived · not landed", { exact: true })
+        .waitFor();
+      assert.deepEqual(
+        await page.evaluate(() =>
+          __requests.filter((r) => r.path === "/pending-archives").map((r) => r.body.changes),
+        ),
+        [deleted, ["first-change"]],
+      );
+    });
+  },
+);
+
+test(
+  "status reports a failed archive lookup instead of Nothing tracked",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __archiveChange("first-change");
+        __failArchiveLookup();
+      });
+      await linkChanges(page, ["first-change"]);
+      await section.getByText("Tracking unavailable", { exact: true }).waitFor();
+      assert.equal(await section.getByText("Nothing tracked", { exact: true }).isVisible(), false);
+    });
+  },
+);
+
+test(
+  "status reveals an archived row together with the active rows",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __archiveChange("second-change");
+        __holdSkillsReads();
+      });
+      await linkChanges(page, ["first-change", "second-change"]);
+      await page.waitForFunction(
+        () =>
+          __completed.includes("/pending-archives") &&
+          __requests.some(({ path }) => path === "/project/skills"),
+      );
+      // An activity-only snapshot renders the section, but must not reveal the archive alone.
+      await linkChanges(page, ["first-change", "second-change"]);
+      await section
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      assert.equal(await section.locator("article").count(), 0);
+      await page.evaluate(() => __releaseSkillsReads());
+      await section
+        .locator('article[data-change="second-change"]')
+        .getByText("Archived · not landed", { exact: true })
+        .waitFor();
+      assert.equal(await section.locator('article[data-change="first-change"]').count(), 1);
+    });
+  },
+);
+
+test(
+  "status never restores a cached archive's counts for an active change of the same name",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status&hold-ready`);
+      await page.waitForFunction(() => typeof window.__releaseReady === "function");
+      await page.evaluate(() => {
+        __deviceStored()["work-status:rows"] = [
+          {
+            identity: {
+              projectId: "origin-project",
+              sessionId: "fixture-session",
+              directory,
+              root,
+              planning: "fixture-planning",
+            },
+            rows: [{ id: "first-change", completedTasks: 2, totalTasks: 2, archived: true }],
+          },
+        ];
+        __batchReply("failure");
+        __releaseReady();
+      });
+      await linkChanges(page, ["first-change"]);
+      const section = page.frameLocator("#status");
+      await section.getByText("Tracking unavailable", { exact: true }).waitFor();
+      assert.equal(await section.locator('article[data-change="first-change"]').count(), 0);
+    });
+  },
+);
+
+test(
+  "status reveals no archived row when the scope changes during the read",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __archiveChange("second-change");
+        __batchReply("root");
+      });
+      await linkChanges(page, ["first-change", "second-change"]);
+      await page.waitForFunction(() =>
+        __requests.some(
+          ({ path, body }) => path === "toast" && body.message.includes("Root changed"),
+        ),
+      );
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      assert.equal(await section.locator('article[data-change="second-change"]').count(), 0);
+    });
+  },
+);
+
+test(
+  "status still requests later lookup batches after one fails",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      const deleted = Array.from({ length: 32 }, (_, index) => `deleted-${index}`);
+      await page.evaluate(() => {
+        __archiveChange("first-change");
+        __failArchiveLookup();
+      });
+      await linkChanges(page, [...deleted, "first-change"]);
+      await section
+        .locator('article[data-change="first-change"]')
+        .getByText("Archived · not landed", { exact: true })
+        .waitFor();
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/pending-archives").length),
+        2,
+      );
+      await page.waitForFunction(() =>
+        __requests.some(
+          ({ path, body }) => path === "toast" && body.message.includes("archived changes"),
+        ),
+      );
     });
   },
 );

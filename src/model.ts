@@ -85,3 +85,62 @@ export function changeProgress(
       : undefined,
   };
 }
+
+/** An archived change whose archive folder has not reached the checkout's base branch. */
+export type PendingArchive = {
+  id: string;
+  name: string;
+  completedTasks: number;
+  totalTasks: number;
+};
+
+export type TrackedRow = {
+  id: string;
+  completedTasks: number;
+  totalTasks: number;
+  archived?: true;
+};
+
+export const MAX_ARCHIVE_LOOKUP = 32;
+
+/**
+ * Chooses which linked changes need a pending-archive lookup: every valid change name missing from
+ * the active listing, in link order. Callers request them in batches of `MAX_ARCHIVE_LOOKUP`.
+ */
+export function archiveLookup(
+  candidates: string[],
+  active: { has(id: string): boolean },
+): string[] {
+  return candidates.filter((id) => !active.has(id) && isChangeName(id));
+}
+
+/**
+ * The change an archive folder belongs to, from its name alone, so every lookup agrees. OpenSpec
+ * dates every archive, so a dated-looking folder always belongs to its stripped name; only an
+ * undated folder is named after its change.
+ */
+export function archiveFolderChange(name: string): { id: string; date: string } {
+  const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
+  return dated ? { id: dated[2]!, date: dated[1]! } : { id: name, date: "" };
+}
+
+/**
+ * Maps archive folder names (`YYYY-MM-DD-<change>` or undated `<change>`) to change ids. When one
+ * id was archived more than once, the latest dated folder wins; undated folders are oldest.
+ */
+export function pendingArchivesById(
+  entries: { name: string; completedTasks: number; totalTasks: number }[],
+  requested: ReadonlySet<string>,
+): PendingArchive[] {
+  const latest = new Map<string, { date: string; entry: PendingArchive }>();
+  for (const { name, completedTasks, totalTasks } of entries) {
+    const { id, date } = archiveFolderChange(name);
+    if (!requested.has(id) || !isChangeName(id)) continue;
+    const prior = latest.get(id);
+    if (!prior || date > prior.date)
+      latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
+  }
+  return [...latest.values()]
+    .map(({ entry }) => entry)
+    .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+}
