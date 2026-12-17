@@ -13,7 +13,8 @@ import {
   type WorkflowIntent,
 } from "./workflow.js";
 
-export type PrimaryIntent = WorkflowIntent;
+/** `archive:current` archives through the CLI; `archive:skip-specs` does so without syncing. */
+export type PrimaryIntent = WorkflowIntent | "archive:skip-specs";
 type State = {
   id: string;
   context: string;
@@ -172,7 +173,13 @@ export function mountPrimaryAction(
         if (primaryRoot.parentElement !== root) root.append(primaryRoot);
         const label = actionLabel(first);
         primary.update({ label, disabled: next.disabled || next.pending });
-        if (primaryButton) tooltip(primaryButton, `Prepare ${label} in the current chat.`);
+        if (primaryButton)
+          tooltip(
+            primaryButton,
+            first === "archive"
+              ? "Archive with the OpenSpec CLI, syncing specs first."
+              : `Prepare ${label} in the current chat.`,
+          );
       } else primaryRoot.remove();
       if (!hasMore) moreRoot.remove();
       else if (moreRoot.parentElement !== root) root.prepend(moreRoot);
@@ -191,23 +198,37 @@ export function mountPrimaryAction(
         }
         const label = actionLabel(workflow);
         const destinations = workflowDestinations(workflow);
-        const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+        const direct = workflow === "archive";
+        const hint = direct
+          ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat."
+          : `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+        const off = next.disabled || next.pending;
         control.handle.update({
           label,
           variant: workflow === offered[0] ? "default" : "secondary",
           tooltip: hint,
-          disabled: next.disabled || next.pending,
+          menuLabel: direct ? "More archive actions" : undefined,
+          disabled: off,
           formFactor: next.formFactor,
           identity: identity(next),
           activate: () => next.action(`${workflow}:current`),
-          items: destinations
-            .filter((destination) => destination !== "current")
-            .map((destination) => ({
-              id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
-              disabled: next.disabled || next.pending,
-            })),
+          items: [
+            ...(direct
+              ? [
+                  { id: "skip-specs", label: "Archive without sync", disabled: off },
+                  { separator: true as const },
+                ]
+              : []),
+            ...destinations
+              .filter((destination) => destination !== "current")
+              .map((destination) => ({
+                id: destination,
+                label: destination === "chat" ? "New chat" : "New worktree",
+                disabled: off,
+              })),
+          ],
           select: (id) => {
+            if (direct && id === "skip-specs") return next.action("archive:skip-specs");
             const destination = destinations.find((item) => item !== "current" && item === id);
             if (destination) next.action(`${workflow}:${destination}`);
           },
@@ -225,16 +246,30 @@ export function mountPrimaryAction(
         if (!destinations.length) continue;
         if (items.length) items.push({ separator: true });
         const label = actionLabel(workflow);
+        const disabled = next.disabled || next.pending;
         for (const destination of destinations) {
           const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[
             destination
           ];
           items.push({
             id: `${workflow}:${destination}`,
-            label: `${label} in ${place}`,
-            disabled: next.disabled || next.pending,
+            // Archive in place runs the OpenSpec CLI rather than preparing a chat draft.
+            label:
+              workflow === "archive" && destination === "current"
+                ? "Archive"
+                : `${label} in ${place}`,
+            disabled,
           });
         }
+        // Archive without sync follows Archive, or leads the group when Archive is the primary button.
+        if (workflow === "archive")
+          items.splice(
+            destinations.includes("current")
+              ? items.length - destinations.length + 1
+              : items.length - destinations.length,
+            0,
+            { id: "archive:skip-specs", label: "Archive without sync", disabled },
+          );
       }
       if (next.untrack) {
         if (items.length) items.push({ separator: true });

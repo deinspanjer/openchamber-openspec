@@ -11,6 +11,8 @@ import releaseFeatures from "../src/release-features.json" with { type: "json" }
 const projectAuthoringDisabled =
   !releaseFeatures.projectAuthoring && "Project authoring is disabled";
 const workStatusDisabled = !releaseFeatures.workStatus && "Work Status is disabled";
+// Archive's arrow also offers Archive without sync, so it is named for more archive actions.
+const arrowName = (label) => (label === "Archive" ? "More archive actions" : `Run ${label} in`);
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browsers = { chromium, firefox, webkit };
@@ -406,6 +408,13 @@ function hostHtml(status = false) {
     window.__releaseClipboard = () => { holdClipboard = false; pendingClipboard.splice(0).forEach((finish) => finish()); };
     window.__failClipboard = () => { failClipboard = true; };
     window.__failToast = () => { failToast = true; };
+    const archiveModes = {};
+    let holdArchive = false;
+    const pendingArchives = [];
+    window.__archiveMode = (id, mode) => { archiveModes[id] = mode; };
+    window.__holdArchive = () => { holdArchive = true; };
+    window.__releaseArchive = () => { holdArchive = false; pendingArchives.splice(0).forEach((finish) => finish()); };
+    window.__releaseOneArchive = () => pendingArchives.shift()?.();
     let holdStart = false;
     let startResult = { sessionId: "archive-session", directory, sent: "sent", linked: true };
     let startError = null;
@@ -789,6 +798,20 @@ function hostHtml(status = false) {
             else send({ root: malformedDelete ? "wrong-root" : currentRoot, change: body.change });
           };
           if (holdDelete) pendingDeletes.push(finish); else finish();
+        }
+        else if (path === "/archive") {
+          const finish = () => {
+            const mode = archiveModes[body.change] ?? "archived";
+            if (mode === "incomplete") send({ error: { code: "CHANGE_INCOMPLETE", message: "Tasks are incomplete. Refresh to see the current state." } }, 409);
+            else if (mode === "unknown") send({ error: { code: "CLI_TIMEOUT", message: "OpenSpec request timed out.", outcome: "unknown" } }, 504);
+            else if (mode === "failed") send({ outcome: "failed", command: 'openspec archive "' + body.change + '" --yes --json',
+              output: JSON.stringify({ archive: null, status: [{ code: "archive_spec_update_failed", message: "No files were changed for " + body.change }] }, null, 2) });
+            else {
+              changes.splice(changes.findIndex((item) => item.id === body.change), 1);
+              send({ outcome: "archived", archivedAs: "2026-01-01-" + body.change, warnings: mode === "warned" ? ["auth - REMOVED requirement already absent"] : [] });
+            }
+          };
+          if (holdArchive) pendingArchives.push(finish); else finish();
         }
         else send({ error: { code: "UNEXPECTED", message: path } }, 500);
         return;
@@ -2495,7 +2518,7 @@ test("List keeps all eight native captions in one line with local panning and ke
           await page.evaluate((font) => __fontSize(`${font}px`), font);
           await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
           const main = card.getByRole("button", { name: label, exact: true });
-          const arrow = card.getByRole("button", { name: `Run ${label} in`, exact: true });
+          const arrow = card.getByRole("button", { name: arrowName(label), exact: true });
           const strip = card.locator(".card-actions");
           assert.equal(
             await card.getByRole("button", { name: "More", exact: true }).isVisible(),
@@ -6141,12 +6164,15 @@ test("board filtering matches exact loaded labels with search and preserves tota
     );
     await panel.getByRole("button", { name: "Archive all", exact: true }).click();
     await panel.getByRole("button", { name: "Start archiving", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
-    const request = await page.evaluate(
-      () => __requests.find((r) => r.path === "start-session").body,
+    // Archive all stays board-wide: the hidden Complete change is archived, archived ones are not.
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests.filter((r) => r.path === "/archive").map((r) => r.body.change),
+      ),
+      ["first-change"],
     );
-    assert.match(request.text, /openspec-archive-change/);
-    assert.doesNotMatch(request.text, /archived-only/);
+    assert.equal(await countRequests(page, "start-session"), 0);
   }, true);
 });
 
@@ -6230,12 +6256,15 @@ test("board filtering and list view retain combined restrictions, disclosure and
     assert.equal(await panel.locator(".change-card:visible").count(), 0);
     await panel.getByRole("button", { name: "Archive all", exact: true }).click();
     await panel.getByRole("button", { name: "Start archiving", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
-    const request = await page.evaluate(
-      () => __requests.find((r) => r.path === "start-session").body,
+    // Archive all stays board-wide: the hidden Complete change is archived, archived ones are not.
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests.filter((r) => r.path === "/archive").map((r) => r.body.change),
+      ),
+      ["first-change"],
     );
-    assert.match(request.text, /openspec-archive-change/);
-    assert.doesNotMatch(request.text, /maintenance|feature|second/);
+    assert.equal(await countRequests(page, "start-session"), 0);
     await trigger.click();
     await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
     await trigger.locator(".label-filter-count").waitFor({ state: "hidden" });
@@ -6597,6 +6626,8 @@ test("a build under another manifest panel id references only that id", async ()
         assert.deepEqual(worktree.data, link.data);
         assert.deepEqual(worktree.worktree, { kind: "new", name: "first-change" });
         await readyArchive(page, url);
+        // Only an unconfirmed archive starts a session; it uses the renamed installation's id.
+        await page.evaluate(() => __archiveMode("first-change", "failed"));
         await confirmArchive(panel);
         await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
         const archive = await page.evaluate(
@@ -7041,17 +7072,23 @@ test("card and detail Primary and More expose matching stage workflows and desti
       assert.equal(await menu.getByRole("separator").count(), workflows.length - 2);
       await page.keyboard.press("Escape");
       await more.and(panel.locator(":focus")).waitFor();
+      const direct = workflows[0] === "Archive";
       await card
-        .getByRole("button", { name: `Run ${workflows[0]} in`, exact: true })
+        .getByRole("button", {
+          name: direct ? "More archive actions" : `Run ${workflows[0]} in`,
+          exact: true,
+        })
         .press("Space");
       await menu.waitFor();
-      assert.deepEqual(
-        await popover.getByRole("menuitem").allTextContents(),
-        workflows[0] === "Apply" ? ["New chat", "New worktree"] : ["New chat"],
-      );
+      assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), [
+        ...(direct ? ["Archive without sync"] : []),
+        ...(workflows[0] === "Apply" ? ["New chat", "New worktree"] : ["New chat"]),
+      ]);
       assert.equal(
         await card.getByRole("button", { name: workflows[0], exact: true }).getAttribute("title"),
-        `Add ${workflows[0]} to the current chat. Use the arrow to run it in a new chat${workflows[0] === "Apply" ? " or worktree" : ""}.`,
+        direct
+          ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat."
+          : `Add ${workflows[0]} to the current chat. Use the arrow to run it in a new chat${workflows[0] === "Apply" ? " or worktree" : ""}.`,
       );
       await popover.getByRole("menu").press("Escape");
       await card.getByRole("button", { name: "first-change", exact: true }).click();
@@ -7087,16 +7124,22 @@ test("card and detail Primary and More expose matching stage workflows and desti
       for (const workflow of workflows.slice(0, 1)) {
         const arrow = panel
           .locator(".detail")
-          .getByRole("button", { name: `Run ${workflow} in`, exact: true });
+          .getByRole("button", { name: arrowName(workflow), exact: true });
         assert.equal(
           await arrow.getAttribute("title"),
-          `Add ${workflow} to the current chat. Use the arrow to run it in a new chat${workflow === "Apply" ? " or worktree" : ""}.`,
+          direct
+            ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat."
+            : `Add ${workflow} to the current chat. Use the arrow to run it in a new chat${workflow === "Apply" ? " or worktree" : ""}.`,
         );
         await arrow.click();
         await menu.waitFor();
         assert.deepEqual(
           await popover.getByRole("menuitem").allTextContents(),
-          workflow === "Apply" ? ["New chat", "New worktree"] : ["New chat"],
+          direct
+            ? ["Archive without sync", "New chat"]
+            : workflow === "Apply"
+              ? ["New chat", "New worktree"]
+              : ["New chat"],
         );
         await popover.getByRole("menu").press("Escape");
         await arrow.and(panel.locator(":focus")).waitFor();
@@ -8929,7 +8972,7 @@ test("detail compact controls retain footer utilities and focus across themes, r
                 .evaluateAll((nodes) =>
                   nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent),
                 ),
-              ["More", primary, `Run ${primary} in`],
+              ["More", primary, arrowName(primary)],
             );
             assert.equal(
               await footer.evaluate((node) => {
@@ -8955,7 +8998,7 @@ test("detail compact controls retain footer utilities and focus across themes, r
             await page.keyboard.press("Tab");
             assert.equal(
               await footer
-                .getByRole("button", { name: `Run ${primary} in`, exact: true })
+                .getByRole("button", { name: arrowName(primary), exact: true })
                 .evaluate((node) => node === document.activeElement),
               true,
             );
@@ -12590,6 +12633,71 @@ test(
   },
 );
 
+test(
+  "status Archive runs the CLI archive and offers Archive without sync in More",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      for (const skipSpecs of [false, true]) {
+        const page = await browser.newPage();
+        await page.goto(`${url}?status&hold-ready`);
+        await page.waitForFunction(() => typeof window.__releaseReady === "function");
+        await page.evaluate((skipSpecs) => {
+          __stage("first-change", "complete");
+          if (skipSpecs) __archiveMode("first-change", "failed");
+          __sessions([
+            {
+              id: "fixture-session",
+              title: "Fixture",
+              projectId: "origin-project",
+              directory,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              worktree: null,
+              activity: "idle",
+              outcome: null,
+              items: ["first-change"],
+            },
+          ]);
+          __releaseReady();
+        }, skipSpecs);
+        const section = page.frameLocator("#status");
+        const primary = section.getByRole("button", { name: "Archive", exact: true });
+        await primary.locator(":scope:enabled").waitFor();
+        const reads = await countRequests(page, "/changes");
+        if (skipSpecs) {
+          await section.getByRole("button", { name: "More", exact: true }).click();
+          await page
+            .frameLocator("#action-popover")
+            .getByRole("menuitem", { name: "Archive without sync", exact: true })
+            .click();
+        } else await primary.click();
+        await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+        const archive = await page.evaluate(
+          () => __requests.find((r) => r.path === "/archive").body,
+        );
+        assert.equal(archive.change, "first-change");
+        assert.equal(archive.skipSpecs, skipSpecs);
+        const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+        if (skipSpecs) {
+          assert.equal(toast.kind, "error");
+          assert.match(toast.message, /without sync: No files were changed for first-change$/);
+        } else assert.equal(toast.message, "Archived first-change.");
+        assert.equal(await countRequests(page, "compose"), 0);
+        assert.equal(await countRequests(page, "start-session"), 0);
+        // Success or not, a dispatched archive re-reads the tracked changes.
+        await page.waitForFunction(
+          (reads) => __requests.filter((r) => r.path === "/changes").length > reads,
+          reads,
+        );
+        await page.close();
+      }
+    });
+  },
+);
+
 test("status native actions keep paint clearance and reveal their full targets on local scroll", async () => {
   await withPanel(async (browser, url) => {
     for (const touch of [false, true]) {
@@ -15691,7 +15799,7 @@ test("archive all uses secondary controls and requires cancellable confirmation"
         .evaluate((node) => node === document.activeElement),
       true,
     );
-    assert.match(await dialog.textContent(), /new session.*sends a prompt/s);
+    assert.match(await dialog.textContent(), /OpenSpec CLI.*new session/s);
     assert.equal(
       await page.evaluate(
         () => __requests.filter((r) => ["start-session", "prompt"].includes(r.path)).length,
@@ -15714,11 +15822,16 @@ test("archive all uses secondary controls and requires cancellable confirmation"
   });
 });
 
-async function readyArchive(page, url) {
+async function readyArchive(page, url, completed = []) {
   await page.goto(url);
-  const panel = page.frameLocator("iframe");
+  const panel = page.frameLocator("#panel");
   await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-  await page.evaluate(() => __edit("Completed"));
+  await page.evaluate((completed) => {
+    __edit("Completed");
+    __addChanges(
+      completed.map((id) => ({ id, goal: `Goal of ${id}`, completedTasks: 2, totalTasks: 2 })),
+    );
+  }, completed);
   await panel.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.waitForFunction(() => __completed.filter((p) => p === "/summaries").length >= 2);
   return panel;
@@ -15732,59 +15845,259 @@ async function confirmArchive(panel) {
     .click();
 }
 
-test("archive all submits one completed-only prompt and preserves rail/page fresh-chat drafts", async () => {
+const countRequests = (page, path) =>
+  page.evaluate((path) => __requests.filter((r) => r.path === path).length, path);
+
+test("card Archive archives once through the service and reloads the board without composing", async () => {
   await withPanel(async (browser, url) => {
-    for (const surface of ["panel", "page"]) {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const button = card.getByRole("button", { name: "Archive", exact: true });
+    await page.evaluate(() => __holdArchive());
+    const listings = await countRequests(page, "/changes");
+    await button.click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "/archive"));
+    await button.evaluate((node) => node.click());
+    assert.equal(await countRequests(page, "/archive"), 1);
+    const body = await page.evaluate(() => __requests.find((r) => r.path === "/archive").body);
+    assert.deepEqual(
+      [body.change, body.skipSpecs, body.expectedPlanning],
+      ["first-change", false, "fixture-planning"],
+    );
+    await page.evaluate(() => __releaseArchive());
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+    assert.deepEqual([toast.kind, toast.message], ["success", "Archived first-change."]);
+    await card.waitFor({ state: "detached" });
+    assert.equal(await countRequests(page, "/changes"), listings + 1);
+    assert.equal(await countRequests(page, "compose"), 0);
+    assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
+  });
+});
+
+test("card Archive puts a fallback prompt in the composer only when the archive is unconfirmed", async () => {
+  await withPanel(async (browser, url) => {
+    for (const [mode, expected] of [
+      ["failed", /No files were changed for first-change/],
+      ["unknown", /outcome is unknown/],
+      ["incomplete", null],
+      ["warned", null],
+    ]) {
+      const page = await browser.newPage();
+      const panel = await readyArchive(page, `${url}?workflow-links`);
+      await page.evaluate((mode) => __archiveMode("first-change", mode), mode);
+      const listings = await countRequests(page, "/changes");
+      await panel
+        .locator(".change-card")
+        .filter({ hasText: "first-change" })
+        .getByRole("button", { name: "Archive", exact: true })
+        .click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+      const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+      const draft = await page.evaluate(() => __draft());
+      if (expected) {
+        assert.match(draft, /openspec-archive-change/, mode);
+        assert.match(draft, /openspec archive "first-change" --yes --json/, mode);
+        assert.match(draft, expected, mode);
+        // The fallback tracks the change in this chat, as current-chat workflows do.
+        await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
+        assert.equal(
+          await page.evaluate(
+            () => __requests.find((r) => r.path === "session-link").body.data.change,
+          ),
+          "first-change",
+        );
+        assert.equal(await countRequests(page, "attach"), 0, mode);
+        assert.equal(toast.kind, "error");
+        assert.doesNotMatch(toast.message, /Tracking is unavailable/, mode);
+      } else {
+        assert.equal(draft, "Earlier draft", mode);
+        assert.equal(await countRequests(page, "compose"), 0, mode);
+        if (mode === "incomplete") assert.match(toast.message, /Tasks are incomplete/);
+        else assert.match(toast.message, /with warnings: auth - REMOVED requirement/);
+      }
+      // A dispatched archive reconciles with one fresh listing; a refusal changes nothing. Tracking
+      // the fallback's change checks it with one more listing.
+      await page.waitForTimeout(30);
+      assert.equal(
+        await countRequests(page, "/changes"),
+        listings + (mode === "incomplete" ? 0 : expected ? 2 : 1),
+        mode,
+      );
+      await page.close();
+    }
+    // Without session links, the fallback says the open chat could not track the change.
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() => __archiveMode("first-change", "failed"));
+    await panel
+      .locator(".change-card")
+      .filter({ hasText: "first-change" })
+      .getByRole("button", { name: "Archive", exact: true })
+      .click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+    assert.match(toast.message, /prompt to fix it is in the composer\. Tracking is unavailable/);
+    assert.equal(await countRequests(page, "session-link"), 0);
+    await page.close();
+  });
+});
+
+test("detail Archive without sync skips specs and reports failure without composing", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() => __archiveMode("first-change", "failed"));
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    const footer = panel.locator(".detail-footer");
+    await footer.getByRole("button", { name: "More archive actions", exact: true }).click();
+    await page
+      .frameLocator("#action-popover")
+      .getByRole("menuitem", { name: "Archive without sync", exact: true })
+      .click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    assert.equal(
+      await page.evaluate(() => __requests.find((r) => r.path === "/archive").body.skipSpecs),
+      true,
+    );
+    const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+    assert.equal(toast.kind, "error");
+    assert.match(toast.message, /without sync: No files were changed for first-change$/);
+    assert.equal(await countRequests(page, "compose"), 0);
+    assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
+  });
+});
+
+test("a session switch while Archive is pending discards its feedback and reload", async () => {
+  await withPanel(async (browser, url) => {
+    for (const mode of ["archived", "failed"]) {
       const page = await browser.newPage();
       const panel = await readyArchive(page, url);
-      await page.evaluate((surface) => {
-        __surface(surface);
-        __session(null);
-      }, surface);
-      const before = await page.evaluate(() => __requests.length);
-      await confirmArchive(panel);
-      await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
-      assert.equal(
-        await page.evaluate(() => __requests.filter((r) => r.path === "start-session").length),
-        1,
-      );
-      const requests = await page.evaluate((before) => __requests.slice(before), before);
-      assert.deepEqual(
-        requests.filter((r) => r.path !== "toast").map((r) => r.path),
-        ["start-session"],
-      );
-      const launch = requests.find((r) => r.path === "start-session");
-      assert.equal(launch.directory, directory);
-      assert.equal(launch.body.navigation, "preserve");
-      assert.equal(launch.body.worktree, undefined);
-      assert.equal(launch.body.projectId, undefined);
-      assert.equal(launch.body.providerId, "openspec-board");
-      assert.ok(launch.body.text.length < 16000);
-      for (const pattern of [
-        /openspec list --json/,
-        /openspec status/,
-        /CLI-reported task/,
-        /positive task total/,
-        /done.*skipped/s,
-        /sequentially/,
-        /openspec-archive-change/,
-        /Use your skill tool to load and invoke the openspec-archive-change skill/,
-        /unfinished/,
-        /unavailable/,
-        /unreadable/,
-        /verification/,
-        /sync.*choices/s,
-        /archived.*skipped.*blocked/s,
-        /none qualify.*no.*mutations/s,
-      ])
-        assert.match(launch.body.text, pattern);
-      assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
-      assert.equal(await panel.locator(".board-shell").isVisible(), true);
+      await page.evaluate((mode) => {
+        __archiveMode("first-change", mode);
+        __holdArchive();
+      }, mode);
+      await panel
+        .locator(".change-card")
+        .filter({ hasText: "first-change" })
+        .getByRole("button", { name: "Archive", exact: true })
+        .click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/archive"));
+      await page.evaluate(() => __session("replacement-session"));
+      const listings = await countRequests(page, "/changes");
+      await page.evaluate(() => __releaseArchive());
+      await page.waitForFunction(() => __completed.includes("/archive"));
+      await page.waitForTimeout(50);
+      assert.equal(await countRequests(page, "toast"), 0, mode);
+      assert.equal(await countRequests(page, "compose"), 0, mode);
+      assert.equal(await countRequests(page, "/changes"), listings, mode);
+      await page.close();
+    }
+  });
+});
+
+test("only one direct archive runs at a time across card archive and Archive all", async () => {
+  await withPanel(async (browser, url) => {
+    // With session links, cards also carry the current chat's tracking state.
+    for (const [first, query] of [
+      ["archive all", ""],
+      ["card", ""],
+      ["archive all", "?workflow-links"],
+    ]) {
+      const page = await browser.newPage();
+      const panel = await readyArchive(page, `${url}${query}`, ["third-change"]);
+      if (query)
+        await panel
+          .locator(".change-card")
+          .filter({ hasText: "third-change" })
+          .getByRole("button", { name: "Track in this chat", exact: true })
+          .waitFor();
+      const cardArchive = panel
+        .locator(".change-card")
+        .filter({ hasText: "third-change" })
+        .getByRole("button", { name: "Archive", exact: true });
+      const archiveAll = panel.getByRole("button", { name: "Archive all", exact: true });
+      await page.evaluate(() => __holdArchive());
+      if (first === "archive all") await confirmArchive(panel);
+      else await cardArchive.click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/archive"));
+      if (first === "archive all") {
+        assert.equal(await cardArchive.isDisabled(), true);
+        await cardArchive.evaluate((node) => node.click());
+      } else {
+        assert.equal(await archiveAll.isDisabled(), true);
+        await archiveAll.evaluate((node) => node.click());
+        assert.equal(await panel.locator("dialog[open]").count(), 0);
+      }
+      await page.waitForTimeout(50);
+      assert.equal(await countRequests(page, "/archive"), 1, first);
+      if (first === "archive all") {
+        await page.evaluate(() => __releaseOneArchive());
+        await page.waitForFunction(
+          () => __requests.filter((r) => r.path === "/archive").length === 2,
+        );
+      }
+      await page.evaluate(() => __releaseArchive());
       await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
-      assert.match(
-        await page.evaluate(() => __requests.find((r) => r.path === "toast").body.message),
-        /submitted/,
+      await page.waitForTimeout(50);
+      // Archive all goes on to its second target; the refused card click never adds one.
+      assert.equal(await countRequests(page, "/archive"), first === "archive all" ? 2 : 1, first);
+      await page.close();
+    }
+  });
+});
+
+test("archive all archives completed changes one at a time and opens a session only for failures", async () => {
+  await withPanel(async (browser, url) => {
+    for (const modes of [{}, { "third-change": "failed", "fourth-change": "incomplete" }]) {
+      const page = await browser.newPage();
+      const panel = await readyArchive(page, url, ["third-change", "fourth-change"]);
+      await page.evaluate((modes) => {
+        for (const [id, mode] of Object.entries(modes)) __archiveMode(id, mode);
+        __holdArchive();
+      }, modes);
+      const listings = await countRequests(page, "/changes");
+      await confirmArchive(panel);
+      for (let sent = 1; sent <= 3; sent++) {
+        await page.waitForFunction(
+          (sent) => __requests.filter((r) => r.path === "/archive").length === sent,
+          sent,
+        );
+        await page.waitForTimeout(20);
+        assert.equal(await countRequests(page, "/archive"), sent, "one archive at a time");
+        await page.evaluate(() => __releaseOneArchive());
+      }
+      await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+      assert.deepEqual(
+        (
+          await page.evaluate(() =>
+            __requests.filter((r) => r.path === "/archive").map((r) => r.body.change),
+          )
+        ).sort(),
+        ["first-change", "fourth-change", "third-change"],
       );
+      const sessions = await page.evaluate(() =>
+        __requests.filter((r) => r.path === "start-session").map((r) => r.body),
+      );
+      const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+      if (Object.keys(modes).length) {
+        assert.equal(sessions.length, 1);
+        assert.match(sessions[0].text, /openspec-archive-change/);
+        assert.match(sessions[0].text, /No files were changed for third-change/);
+        assert.doesNotMatch(sessions[0].text, /first-change|fourth-change/);
+        assert.equal(sessions[0].navigation, "preserve");
+        assert.match(
+          toast.message,
+          /^Archived 1 of 3 changes\. Not archived: fourth-change \(Tasks are incomplete.*\)\. A session is fixing 1 failed archive \(archive-session\)\.$/,
+        );
+      } else {
+        assert.equal(sessions.length, 0);
+        assert.deepEqual([toast.kind, toast.message], ["success", "Archived 3 of 3 changes."]);
+      }
+      await page.waitForTimeout(30);
+      assert.equal(await countRequests(page, "/changes"), listings + 1);
+      assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
       await page.close();
     }
   });
@@ -15812,7 +16125,7 @@ test("archive all invokes the bulk archive skill only when the skills read repor
   });
 });
 
-test("archive all keeps the sequential prompt while a refreshed skills read is pending", async () => {
+test("archive all archives directly while a refreshed skills read is pending", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     const panel = await readyArchive(page, url);
@@ -15828,12 +16141,9 @@ test("archive all keeps the sequential prompt while a refreshed skills read is p
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.waitForFunction(() => __completed.filter((p) => p === "/summaries").length >= 4);
     await confirmArchive(panel);
-    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
-    const { text } = await page.evaluate(
-      () => __requests.find((r) => r.path === "start-session").body,
-    );
-    assert.doesNotMatch(text, /openspec-bulk-archive-change/);
-    assert.match(text, /load and invoke the openspec-archive-change skill/);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "/archive"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    assert.equal(await countRequests(page, "start-session"), 0);
     await page.close();
   });
 });
@@ -15875,23 +16185,22 @@ test("archive all disables loading and absent contexts and invalidates old confi
   });
 });
 
-test("archive all holds one launch and discards late feedback without refresh or replay", async () => {
+test("archive all stops after a context change and discards late feedback", async () => {
   await withPanel(async (browser, url) => {
     for (const replacement of ["session", "directory", "root", "dispose"]) {
       const page = await browser.newPage();
-      const panel = await readyArchive(page, url);
-      await page.evaluate(() => __holdStart());
+      const panel = await readyArchive(page, url, ["third-change"]);
+      await page.evaluate(() => {
+        __archiveMode("first-change", "failed");
+        __holdArchive();
+      });
       await confirmArchive(panel);
       const archive = panel.getByRole("button", { name: "Archive all", exact: true });
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/archive"));
       assert.equal(await archive.isDisabled(), true);
+      await archive.evaluate((node) => node.click());
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path.startsWith("/")).length,
-      );
-      await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
-      await archive.evaluate((node) => node.click());
-      assert.equal(
-        await page.evaluate(() => __requests.filter((r) => r.path === "start-session").length),
-        1,
       );
       if (replacement === "session") await page.evaluate(() => __session("other-session"));
       if (replacement === "directory") await page.evaluate(() => __directory("/tmp/other-project"));
@@ -15904,16 +16213,11 @@ test("archive all holds one launch and discards late feedback without refresh or
       }
       if (replacement === "dispose")
         await panel.locator("body").evaluate(() => window.dispatchEvent(new Event("pagehide")));
-      await page.evaluate(() => __releaseStart());
+      await page.evaluate(() => __releaseArchive());
       await page.waitForTimeout(50);
-      assert.equal(
-        await page.evaluate(() => __requests.filter((r) => r.path === "start-session").length),
-        1,
-      );
-      assert.equal(
-        await page.evaluate(() => __requests.filter((r) => r.path === "toast").length),
-        0,
-      );
+      assert.equal(await countRequests(page, "/archive"), 1, replacement);
+      assert.equal(await countRequests(page, "start-session"), 0, replacement);
+      assert.equal(await countRequests(page, "toast"), 0, replacement);
       assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
       if (replacement === "session") {
         assert.equal(
@@ -15927,13 +16231,13 @@ test("archive all holds one launch and discards late feedback without refresh or
   });
 });
 
-test("archive all reports partial and uncertain launches without automatic retry", async () => {
+test("archive all reports partial and uncertain failure-session launches without automatic retry", async () => {
   await withPanel(async (browser, url) => {
     const cases = [
       {
         sent: "sent",
         linked: false,
-        match: /submitted.*reference could not be saved/,
+        match: /session is fixing 1 failed archive.*reference could not be saved/,
         kind: "info",
       },
       ...["no-model", "failed", "skipped"].map((sent) => ({
@@ -15961,6 +16265,7 @@ test("archive all reports partial and uncertain launches without automatic retry
       const page = await browser.newPage();
       const panel = await readyArchive(page, url);
       await page.evaluate((entry) => {
+        __archiveMode("first-change", "failed");
         if (entry.error) __startError(entry.error);
         else
           __startResult(
@@ -15979,6 +16284,7 @@ test("archive all reports partial and uncertain launches without automatic retry
       await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
       const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
       assert.match(toast.message, entry.match);
+      assert.match(toast.message, /^Archived 0 of 1 changes\./);
       assert.equal(toast.kind, entry.kind);
       if (entry.persistent) assert.equal(toast.persistent, true);
       assert.equal(
@@ -17919,7 +18225,7 @@ test("long change titles and completed-card actions remain reachable at sidebar 
     const card = panel.locator(".change-card").filter({ hasText: name });
     await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
     assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
-    for (const label of ["Archive", "Run Archive in"]) {
+    for (const label of ["Archive", "More archive actions"]) {
       const box = await card.getByRole("button", { name: label, exact: true }).boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= 320, `${label} fits the sidebar`);
     }
@@ -18448,7 +18754,7 @@ test("a context switch during uncertain deletion reconciles the original root on
   });
 });
 
-test("completed board and detail independently prepare Verify and Archive without changing stage", async () => {
+test("completed board and detail prepare Verify without archiving or changing stage", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 900, height: 700 }, hasTouch: true });
     await page.goto(url);
@@ -18480,14 +18786,6 @@ test("completed board and detail independently prepare Verify and Archive withou
     });
     assert.equal(colours.secondary, "rgb(32, 38, 42)");
     assert.notEqual(colours.primary, colours.secondary);
-    await card.getByRole("button", { name: "Archive", exact: true }).click();
-    await page.waitForFunction(() => __draft().includes("openspec-archive-change"));
-    assert.match(
-      await page.evaluate(() => __draft()),
-      /^Use your skill tool to load and invoke the openspec-archive-change skill for OpenSpec change "first-change"\./,
-    );
-    assert.doesNotMatch(await page.evaluate(() => __draft()), /\/tmp\/fixture-project/);
-    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isEnabled(), true);
     assert.equal(await panel.getByRole("heading", { name: "Complete 1" }).count(), 1);
     await card.getByRole("button", { name: "first-change" }).click();
     await page.setViewportSize({ width: 320, height: 700 });
@@ -18529,12 +18827,6 @@ test("completed board and detail independently prepare Verify and Archive withou
       await page.evaluate(() => __draft()),
       /^Use your skill tool to load and invoke the openspec-verify-change skill for OpenSpec change "first-change"\./,
     );
-    assert.equal(
-      await panel.getByRole("button", { name: "Archive", exact: true }).isEnabled(),
-      true,
-    );
-    await panel.getByRole("button", { name: "Archive", exact: true }).click();
-    await page.waitForFunction(() => __requests.filter((r) => r.path === "compose").length === 3);
     assert.deepEqual(
       await page.evaluate(() =>
         __requests.filter((r) => ["prompt", "start-session", "/archive"].includes(r.path)),

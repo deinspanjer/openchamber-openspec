@@ -2524,6 +2524,19 @@ ${GUEST_UI_LOOK_CSS}`;
     if (typeof value !== "string" || !value.length) throw new Error("Invalid string.");
     return value;
   }
+  var archiveCommand = (change, skipSpecs) => `openspec archive "${change}" --yes${skipSpecs ? " --skip-specs" : ""} --json`;
+  function decodeArchiveResult(value) {
+    const result = record(value);
+    if (result.outcome === "archived" && Array.isArray(result.warnings))
+      return {
+        outcome: "archived",
+        archivedAs: string(result.archivedAs),
+        warnings: result.warnings.map(string)
+      };
+    if (result.outcome === "failed")
+      return { outcome: "failed", command: string(result.command), output: string(result.output) };
+    throw new Error("Invalid archive result.");
+  }
   function count(value) {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
       throw new Error("Invalid task count.");
@@ -3130,6 +3143,26 @@ ${GUEST_UI_LOOK_CSS}`;
             "Creation outcome is unknown.",
             "unknown"
           );
+      },
+      /**
+       * Archives through the CLI. Refusals before dispatch throw; any result after dispatch that does
+       * not confirm the archive, including an unknown outcome, is returned as `failed` evidence.
+       */
+      archive: async (scope, change, { skipSpecs = false } = {}) => {
+        try {
+          return decode(
+            await request("/archive", { ...scoped(scope), change, skipSpecs }),
+            decodeArchiveResult
+          );
+        } catch (caught) {
+          const uncertain = caught instanceof ServiceRequestError && (caught.outcome === "unknown" || caught.code === "BAD_SERVICE_DATA") || caught instanceof HostRequestError && ["REQUEST_FAILED", "HOST_TIMEOUT", "RESPONSE_TOO_LARGE"].includes(caught.code);
+          if (!uncertain) throw caught;
+          return {
+            outcome: "failed",
+            command: archiveCommand(change, skipSpecs),
+            output: `The archive outcome is unknown: ${caught.message}`
+          };
+        }
       },
       delete: async (scope, change) => {
         let value;
@@ -3922,7 +3955,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const captured = props;
         if (!captured?.items.length || captured.disabled) return null;
         return {
-          label: `Run ${captured.label} in`,
+          label: captured.menuLabel ?? `Run ${captured.label} in`,
           identity: captured.identity,
           items: captured.items,
           select: captured.select
@@ -3947,7 +3980,7 @@ ${GUEST_UI_LOOK_CSS}`;
           variant: next.variant ?? "default",
           disabled: next.disabled,
           formFactor: next.formFactor,
-          name: `Run ${next.label} in`,
+          name: next.menuLabel ?? `Run ${next.label} in`,
           hint: next.tooltip
         });
         tooltip(mainRoot.querySelector("button"), next.tooltip);
@@ -4117,7 +4150,11 @@ ${GUEST_UI_LOOK_CSS}`;
           if (primaryRoot.parentElement !== root2) root2.append(primaryRoot);
           const label = actionLabel(first);
           primary2.update({ label, disabled: next.disabled || next.pending });
-          if (primaryButton) tooltip(primaryButton, `Prepare ${label} in the current chat.`);
+          if (primaryButton)
+            tooltip(
+              primaryButton,
+              first === "archive" ? "Archive with the OpenSpec CLI, syncing specs first." : `Prepare ${label} in the current chat.`
+            );
         } else primaryRoot.remove();
         if (!hasMore) moreRoot.remove();
         else if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
@@ -4136,21 +4173,31 @@ ${GUEST_UI_LOOK_CSS}`;
           }
           const label = actionLabel(workflow);
           const destinations = workflowDestinations(workflow);
-          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          const direct = workflow === "archive";
+          const hint = direct ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat." : `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          const off = next.disabled || next.pending;
           control.handle.update({
             label,
             variant: workflow === offered[0] ? "default" : "secondary",
             tooltip: hint,
-            disabled: next.disabled || next.pending,
+            menuLabel: direct ? "More archive actions" : void 0,
+            disabled: off,
             formFactor: next.formFactor,
             identity: identity(next),
             activate: () => next.action(`${workflow}:current`),
-            items: destinations.filter((destination) => destination !== "current").map((destination) => ({
-              id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
-              disabled: next.disabled || next.pending
-            })),
+            items: [
+              ...direct ? [
+                { id: "skip-specs", label: "Archive without sync", disabled: off },
+                { separator: true }
+              ] : [],
+              ...destinations.filter((destination) => destination !== "current").map((destination) => ({
+                id: destination,
+                label: destination === "chat" ? "New chat" : "New worktree",
+                disabled: off
+              }))
+            ],
             select: (id) => {
+              if (direct && id === "skip-specs") return next.action("archive:skip-specs");
               const destination = destinations.find((item) => item !== "current" && item === id);
               if (destination) next.action(`${workflow}:${destination}`);
             }
@@ -4168,14 +4215,22 @@ ${GUEST_UI_LOOK_CSS}`;
           if (!destinations.length) continue;
           if (items.length) items.push({ separator: true });
           const label = actionLabel(workflow);
+          const disabled = next.disabled || next.pending;
           for (const destination of destinations) {
             const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
             items.push({
               id: `${workflow}:${destination}`,
-              label: `${label} in ${place}`,
-              disabled: next.disabled || next.pending
+              // Archive in place runs the OpenSpec CLI rather than preparing a chat draft.
+              label: workflow === "archive" && destination === "current" ? "Archive" : `${label} in ${place}`,
+              disabled
             });
           }
+          if (workflow === "archive")
+            items.splice(
+              destinations.includes("current") ? items.length - destinations.length + 1 : items.length - destinations.length,
+              0,
+              { id: "archive:skip-specs", label: "Archive without sync", disabled }
+            );
         }
         if (next.untrack) {
           if (items.length) items.push({ separator: true });
@@ -4207,6 +4262,43 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   }
+
+  // src/panel/archive-prompt.ts
+  function archiveFallbackPrompt(failures) {
+    const names2 = failures.map(({ change }) => `"${change}"`).join(", ");
+    const heading = failures.length === 1 ? `OpenSpec could not confirm a direct archive for change ${names2}.` : `OpenSpec could not confirm direct archives for ${failures.length} changes: ${names2}.`;
+    const instruction = "Use your skill tool to load and invoke the openspec-archive-change skill for each change listed above. First check the active and archived change locations, because an archive may have completed despite the error. Use the CLI output as diagnostic data. Fix the cause, sync specs without asking if the change still needs it, and archive only changes that are still active with every task complete. Report what you changed.";
+    const labels = failures.map(
+      ({ change, command }) => `Change: "${change}"
+Command: ${command}
+Output:
+`
+    );
+    let remaining = GUEST_COMPOSE_TEXT_MAX - heading.length - instruction.length - 4 - labels.reduce((total, label) => total + label.length + 2, 0);
+    const evidence = failures.map(({ output }, index) => {
+      const allowance = Math.max(0, Math.floor(remaining / (failures.length - index)));
+      const text = output.length <= allowance ? output : allowance ? `${output.slice(0, allowance - 1)}\u2026` : "";
+      remaining -= text.length;
+      return `${labels[index]}${text}`;
+    });
+    return `${heading}
+
+${evidence.join("\n\n")}
+
+${instruction}`;
+  }
+  function archiveFailureReason(output) {
+    let reason = output;
+    try {
+      const value = JSON.parse(output);
+      const status = value?.status;
+      const message = Array.isArray(status) ? status[0]?.message : void 0;
+      if (typeof message === "string" && message) reason = message;
+    } catch {
+    }
+    return reason;
+  }
+  var toastText = (text) => text.length <= GUEST_TOAST_MAX ? text : `${text.slice(0, GUEST_TOAST_MAX - 1)}\u2026`;
 
   // src/panel/prompts.ts
   function actionPrompt(change, workflow) {
@@ -4470,17 +4562,78 @@ Check archival prerequisites, including verification and spec synchronisation; d
           notify("error", caught instanceof Error ? caught.message : "Could not open board.");
       }
     }
+    async function archiveRow(change, captured, generation, skipSpecs) {
+      let result;
+      try {
+        result = await client.archive(captured, change.id, { skipSpecs });
+      } catch (caught) {
+        if (current(captured, generation))
+          void notify(
+            "error",
+            toastText(
+              `Couldn't archive ${change.id}. ${caught instanceof Error ? caught.message : ""}`
+            )
+          );
+        return;
+      }
+      if (!current(captured, generation)) return;
+      queueRead();
+      if (result.outcome === "archived") {
+        void notify(
+          result.warnings.length ? "info" : "success",
+          toastText(
+            result.warnings.length ? `Archived ${change.id} with warnings: ${result.warnings.join("; ")}` : `Archived ${change.id}.`
+          )
+        );
+        return;
+      }
+      if (skipSpecs) {
+        void notify(
+          "error",
+          toastText(
+            `Couldn't archive ${change.id} without sync: ${archiveFailureReason(result.output)}`
+          )
+        );
+        return;
+      }
+      try {
+        await host2.compose({
+          text: archiveFallbackPrompt([
+            { change: change.id, command: result.command, output: result.output }
+          ]),
+          mode: "replace"
+        });
+        if (!current(captured, generation)) return;
+        void notify(
+          "error",
+          `Couldn't confirm the archive of ${change.id}. A prompt to fix it is in the composer.`
+        );
+      } catch (caught) {
+        if (!current(captured, generation)) return;
+        void notify(
+          "error",
+          toastText(
+            `Couldn't confirm the archive of ${change.id}, and the fallback prompt could not be prepared. ${caught instanceof Error ? caught.message : ""}`
+          )
+        );
+      }
+    }
     async function runRow(change, intent) {
       const captured = scope;
       if (!captured) return;
       const generation = epoch;
       const [workflow, destination] = intent.split(":");
-      const currentAction = () => current(captured, generation) && !!activeRow(change.id) && rows.some((row) => row.id === change.id && row.change?.stage === change.stage) && !!skills && stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) && workflowDestinations(workflow).includes(destination);
+      const currentAction = () => current(captured, generation) && !!activeRow(change.id) && rows.some((row) => row.id === change.id && row.change?.stage === change.stage) && !!skills && stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) && (workflow === "archive" && destination === "skip-specs" || workflowDestinations(workflow).includes(destination));
       const key = JSON.stringify([generation, change.id]);
       if (pending.has(key) || !currentAction()) return;
       pending.add(key);
       render();
       try {
+        if (workflow === "archive" && (destination === "current" || destination === "skip-specs")) {
+          await archiveRow(change, captured, generation, destination === "skip-specs");
+          return;
+        }
+        if (destination === "skip-specs") return;
         if (destination === "current") {
           if (!await prepareChangePrompt(host2, notify, change, workflow, currentAction)) return;
           if (!captured.sessionId || !sessionLinks) {

@@ -13,6 +13,7 @@ import {
   type BoardRequest,
 } from "../contracts.js";
 import {
+  CLI_SHUTDOWN_RESERVE_MS,
   MAX_RESPONSE_BYTES,
   runOpenSpec,
   isUnsupportedPreSpawn,
@@ -89,6 +90,26 @@ export function createOpenSpecService(
   const boardTelemetry = createBoardTelemetry(options.dataDir);
   const mailbox = new Map<string, { request: BoardRequest; expiresAt: number }>();
   const metadataWrites = new Map<string, Promise<void>>();
+  // One CLI archive at a time across every frame (board and Work Status): archives can sync the
+  // same main specs. A timed-out request keeps the slot until its CLI call settles.
+  let archiveRunning = false;
+  const archiveOnce = async (run: () => Promise<CliResult>): Promise<CliResult> => {
+    if (archiveRunning)
+      return {
+        ok: false,
+        error: serviceError(
+          "ARCHIVE_BUSY",
+          "Another archive is running. Try again when it finishes.",
+          409,
+        ),
+      };
+    archiveRunning = true;
+    try {
+      return await run();
+    } finally {
+      archiveRunning = false;
+    }
+  };
   const now = options.now ?? Date.now;
   const expire = () => {
     for (const [key, entry] of mailbox) if (entry.expiresAt <= now()) mailbox.delete(key);
@@ -153,8 +174,8 @@ export function createOpenSpecService(
       const directory = requiredString(body, "directory");
       if (!isAbsolute(directory) || directory.length > 4096 || directory.includes("\0"))
         throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
-      const beforeMutation = () => {
-        if (Date.now() >= deadline)
+      const beforeMutation = (reserveMs = 0) => {
+        if (Date.now() >= deadline - reserveMs)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         mutationDispatched = true;
       };
@@ -162,7 +183,9 @@ export function createOpenSpecService(
         // Read the opt-out first: it can wait for a pending settings write, and the budget and the
         // mutation's dispatch must count from after that wait.
         const optOutTelemetry = await boardTelemetry.optOut();
-        const remaining = deadline - Date.now();
+        // The adapter dispatches an archive only after reserving this shutdown time.
+        const remaining =
+          deadline - Date.now() - (args[0] === "archive" ? CLI_SHUTDOWN_RESERVE_MS : 0);
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (
           (args[0] === "new" && args[1] === "change") ||
@@ -378,10 +401,24 @@ export function createOpenSpecService(
                         },
                         expectedPlanning,
                       )
-                    : Promise.resolve({
-                        ok: false as const,
-                        error: serviceError("NOT_FOUND", "Route not found.", 404),
-                      }));
+                    : path === "/archive"
+                      ? archiveOnce(() =>
+                          adapter.archiveChange(
+                            directory,
+                            requiredString(body, "change"),
+                            requiredString(body, "expectedRoot"),
+                            requiredString(body, "expectedPlanning"),
+                            validated((value) => {
+                              if (value !== undefined && typeof value !== "boolean")
+                                throw new Error();
+                              return value === true;
+                            }, body.skipSpecs),
+                          ),
+                        )
+                      : Promise.resolve({
+                          ok: false as const,
+                          error: serviceError("NOT_FOUND", "Route not found.", 404),
+                        }));
       const result = await withinDeadline(work, () =>
         serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504),
       );

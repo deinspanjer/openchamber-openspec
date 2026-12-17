@@ -8,6 +8,8 @@ type Props = {
   label: string;
   variant?: ButtonVariant;
   tooltip: string;
+  /** Accessible name of the arrow and its menu; defaults to "Run <label> in". */
+  menuLabel?: string;
   disabled?: boolean;
   formFactor?: HostDevice["formFactor"] | null;
   identity: string;
@@ -39,7 +41,7 @@ export function mountWorkflowButton(root: HTMLElement, menus: ActionMenus) {
       const captured = props;
       if (!captured?.items.length || captured.disabled) return null;
       return {
-        label: `Run ${captured.label} in`,
+        label: captured.menuLabel ?? `Run ${captured.label} in`,
         identity: captured.identity,
         items: captured.items,
         select: captured.select,
@@ -64,7 +66,7 @@ export function mountWorkflowButton(root: HTMLElement, menus: ActionMenus) {
         variant: next.variant ?? "default",
         disabled: next.disabled,
         formFactor: next.formFactor,
-        name: `Run ${next.label} in`,
+        name: next.menuLabel ?? `Run ${next.label} in`,
         hint: next.tooltip,
       });
       tooltip(mainRoot.querySelector("button")!, next.tooltip);
