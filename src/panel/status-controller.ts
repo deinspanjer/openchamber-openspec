@@ -19,6 +19,7 @@ import {
 } from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
 import { activityState } from "./activity.js";
+import { finishedDescendantTurn } from "./subagent-turns.js";
 import { tooltip, setTooltips } from "./tooltips.js";
 import { createIcon } from "./button-icon.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
@@ -51,6 +52,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   let snapshot: GuestSessionsSnapshot | null = null;
   let snapshotVersion = 0;
   let offSessions: (() => void) | undefined;
+  let observedSessions: GuestSessionsSnapshot["sessions"] | null = null;
   let project: { id: string } | null = null;
   let device = false;
   let sessionLinks = false;
@@ -432,6 +434,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           if (!valid() || value.projectId !== project?.id) return;
           snapshot = value;
           snapshotVersion++;
+          if (finishedDescendantTurn(sessionId, observedSessions, value.sessions)) queueRead();
+          observedSessions = value.sessions;
           if (scope) {
             const names = trackedChanges(
               scope,
@@ -581,6 +585,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     project = null;
     snapshot = null;
     skills = null;
+    observedSessions = null;
     offSessions?.();
     offSessions = undefined;
     rows = [];

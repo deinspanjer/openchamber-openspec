@@ -3502,6 +3502,24 @@ ${GUEST_UI_LOOK_CSS}`;
     return null;
   }
 
+  // src/panel/subagent-turns.ts
+  function finishedDescendantTurn(shown, previous, next) {
+    if (!shown || !previous) return false;
+    const byId = new Map(next.map((session) => [session.id, session]));
+    return previous.some(({ id, activity }) => {
+      if (id === shown || activity === "idle" || activity === "unknown") return false;
+      const session = byId.get(id);
+      if (session?.activity !== "idle") return false;
+      const seen = /* @__PURE__ */ new Set([id]);
+      for (let parent = session.parentId; parent && !seen.has(parent); ) {
+        if (parent === shown) return true;
+        seen.add(parent);
+        parent = byId.get(parent)?.parentId ?? null;
+      }
+      return false;
+    });
+  }
+
   // src/panel/presentation.ts
   function createNotifier(host2) {
     return async (kind, message) => {
@@ -4308,6 +4326,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let snapshot = null;
     let snapshotVersion = 0;
     let offSessions;
+    let observedSessions = null;
     let project = null;
     let device2 = false;
     let sessionLinks = false;
@@ -4645,6 +4664,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
             if (!valid() || value.projectId !== project?.id) return;
             snapshot = value;
             snapshotVersion++;
+            if (finishedDescendantTurn(sessionId, observedSessions, value.sessions)) queueRead();
+            observedSessions = value.sessions;
             if (scope) {
               const names3 = trackedChanges(
                 scope,
@@ -4785,6 +4806,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       project = null;
       snapshot = null;
       skills = null;
+      observedSessions = null;
       offSessions?.();
       offSessions = void 0;
       rows = [];
