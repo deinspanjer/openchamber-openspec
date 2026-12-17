@@ -66,8 +66,12 @@ Rows are the active tracked changes, then each unlanded archive of a linked chan
 active. An active change wins over an archive of the same name. A row whose change just left the
 listing stays mounted, stale, until the lookup decides, so the active-to-archived transition keeps
 its element, focus and layout. The lookup's result is applied before the active summaries are read,
-so a failed summary read cannot keep a landed archive. A failed lookup keeps the archived rows
-already shown as stale, reports the failure in a toast and still reads the active rows.
+so a failed summary read cannot keep a landed archive. Each lookup batch stands alone: a failed one
+keeps its archived rows already shown as stale and reports the failure in a toast, while other
+batches and the active rows still read. When no row remains after a failed lookup, the section shows
+`Tracking unavailable` rather than `Nothing tracked`. Rows render only after the summaries settle,
+so mixed active and archived rows reveal together. A cached row restored for an active change drops
+any archived flag.
 
 ### Archived row
 

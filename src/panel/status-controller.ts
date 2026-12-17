@@ -523,52 +523,53 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         queued = true;
         return;
       }
-      // Linked changes that left the active listing may be archives that have not landed yet.
-      // A failed lookup keeps the archived rows already shown, stale, and leaves active rows alone.
+      // Linked changes that left the active listing may be archives that have not landed yet. Each
+      // batch stands alone: a failed one keeps its archived rows already shown, stale, and the
+      // other batches and the active rows still read.
       const lookup = archiveLookup(all, active);
-      let archivedRows: Row[] = [];
-      try {
-        const unlanded: PendingArchive[] = [];
-        for (let start = 0; start < lookup.length; start += MAX_ARCHIVE_LOOKUP) {
-          unlanded.push(
-            ...(await client.pendingArchives(
-              captured,
-              lookup.slice(start, start + MAX_ARCHIVE_LOOKUP),
-            )),
-          );
-          if (!current(captured, generation)) return;
-          if (!matches()) {
-            queued = true;
-            return;
-          }
+      const archivedRows: Row[] = [];
+      let lookupFailed = false;
+      for (let start = 0; start < lookup.length; start += MAX_ARCHIVE_LOOKUP) {
+        const batch = lookup.slice(start, start + MAX_ARCHIVE_LOOKUP);
+        let unlanded: PendingArchive[] | null = null;
+        try {
+          unlanded = await client.pendingArchives(captured, batch);
+        } catch (caught) {
+          if (
+            caught instanceof ServiceRequestError &&
+            ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(caught.code)
+          )
+            throw caught;
         }
-        archivedRows = unlanded
-          .filter(({ id }) => all.includes(id) && !active.has(id))
-          .map(({ id, completedTasks, totalTasks }) => ({
-            id,
-            completedTasks,
-            totalTasks,
-            archived: true as const,
-            live: true,
-          }));
-      } catch (caught) {
         if (!current(captured, generation)) return;
-        if (
-          caught instanceof ServiceRequestError &&
-          ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(caught.code)
-        )
-          throw caught;
-        archivedRows = rows
-          .filter((row) => row.archived && lookup.includes(row.id))
-          .map((row) => ({ ...row, live: false }));
-        void notify(
-          "error",
-          "Work Status could not check archived changes. Use Refresh to try again.",
-        );
+        if (!matches()) {
+          queued = true;
+          return;
+        }
+        if (unlanded)
+          archivedRows.push(
+            ...unlanded
+              .filter(({ id }) => batch.includes(id))
+              .map(({ id, completedTasks, totalTasks }) => ({
+                id,
+                completedTasks,
+                totalTasks,
+                archived: true as const,
+                live: true,
+              })),
+          );
+        else {
+          lookupFailed = true;
+          archivedRows.push(
+            ...rows
+              .filter((row) => row.archived && batch.includes(row.id))
+              .map((row) => ({ ...row, live: false })),
+          );
+        }
       }
-      // Apply the archive result now, so a later summary failure cannot keep a landed archive.
+      // Apply the archive result before the summaries, so their failure cannot keep a landed
+      // archive. Rendering waits for the summaries, so mixed rows still reveal together.
       rows = [...rows.filter((row) => !row.archived && active.has(row.id)), ...archivedRows];
-      render();
       const entries = next.changes.filter(({ id }) => selected.includes(id));
       if (entries.length) {
         const [summaries, profile] = await Promise.allSettled([
@@ -587,9 +588,16 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
             ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
           if (!rows.some((row) => !row.archived) && restored && !scopeLost)
             rows = [
+              // Names are active changes, so a cached archived flag no longer applies.
               ...restored
                 .filter((row) => names.includes(row.id))
-                .map((row) => ({ ...row, live: false, unavailable: true })),
+                .map(({ id, completedTasks, totalTasks }) => ({
+                  id,
+                  completedTasks,
+                  totalTasks,
+                  live: false,
+                  unavailable: true,
+                })),
               ...archivedRows,
             ];
           throw failure;
@@ -616,6 +624,14 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         rows = [];
       }
       rows = [...rows, ...archivedRows];
+      if (lookupFailed && !rows.length)
+        // Nothing shows, but the lookup never established that the archives landed.
+        throw new Error("Work Status could not check archived changes.");
+      if (lookupFailed)
+        void notify(
+          "error",
+          "Work Status could not check archived changes. Use Refresh to try again.",
+        );
       ready = true;
       error = "";
       cache.set(

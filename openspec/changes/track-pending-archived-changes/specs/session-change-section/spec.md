@@ -149,10 +149,12 @@ reload the main board to populate its own rows. Missing or malformed data SHALL 
 workflow readiness.
 
 The section SHALL request pending archives only for current-chat links whose change is missing from
-the active listing, and SHALL look up every such link in requests of at most 32 links each. A failed
-lookup SHALL keep archived rows already shown as stale and SHALL NOT block active rows. Task counts
-for an archived change that has not landed SHALL come from the scoped archived listing. The service
-SHALL answer without running the CLI or Git when no archive folder matches a requested change.
+the active listing, and SHALL look up every such link in requests of at most 32 links each. Each
+request SHALL stand alone: a failed one SHALL keep its archived rows already shown as stale, SHALL
+NOT block other requests or active rows, and SHALL show tracking as unavailable when no row remains.
+Task counts for an archived change that has not landed SHALL come from the scoped archived listing.
+The service SHALL answer without running the CLI or Git when no archive folder matches a requested
+change.
 
 #### Scenario: One tracked among many
 
