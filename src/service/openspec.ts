@@ -24,6 +24,7 @@ import {
 } from "../contracts.js";
 import {
   archiveFolderChange,
+  deriveChange,
   isChangeName,
   MAX_ARCHIVE_LOOKUP,
   pendingArchivesById,
