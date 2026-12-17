@@ -11088,6 +11088,31 @@ test(
 );
 
 test(
+  "status reveals no archived row when the scope changes during the read",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __archiveChange("second-change");
+        __batchReply("root");
+      });
+      await linkChanges(page, ["first-change", "second-change"]);
+      await page.waitForFunction(() =>
+        __requests.some(
+          ({ path, body }) => path === "toast" && body.message.includes("Root changed"),
+        ),
+      );
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      assert.equal(await section.locator('article[data-change="second-change"]').count(), 0);
+    });
+  },
+);
+
+test(
   "status still requests later lookup batches after one fails",
   { skip: workStatusDisabled },
   async () => {

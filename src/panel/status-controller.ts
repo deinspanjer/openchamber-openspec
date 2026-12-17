@@ -591,7 +591,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
               // A cached archive is a different change from an active one of the same name.
               .filter((row) => names.includes(row.id) && !row.archived)
               .map((row) => ({ ...row, live: false, unavailable: true }));
-          rows = [...rows, ...archivedRows];
+          // Archive results from a replaced scope do not belong to the new one.
+          if (!scopeLost) rows = [...rows, ...archivedRows];
           throw failure;
         }
         skills = profile.status === "fulfilled" ? profile.value : null;
