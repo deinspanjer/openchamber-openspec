@@ -564,7 +564,7 @@ var require_cross_spawn = __commonJS({
     var cp = require("child_process");
     var parse = require_parse();
     var enoent = require_enoent();
-    function spawn2(command, args, options) {
+    function spawn3(command, args, options) {
       const parsed = parse(command, args, options);
       const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
       enoent.hookChildProcess(spawned, parsed);
@@ -576,8 +576,8 @@ var require_cross_spawn = __commonJS({
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
       return result;
     }
-    module2.exports = spawn2;
-    module2.exports.spawn = spawn2;
+    module2.exports = spawn3;
+    module2.exports.spawn = spawn3;
     module2.exports.sync = spawnSync;
     module2.exports._parse = parse;
     module2.exports._enoent = enoent;
@@ -4540,10 +4540,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key, sep: sep2, value } = collItem;
+        const { start, key, sep: sep3, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key ?? sep2?.[0],
+          next: key ?? sep3?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -4557,7 +4557,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key && key.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep2) {
+          if (!keyProps.anchor && !keyProps.tag && !sep3) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -4581,7 +4581,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep2 ?? [], {
+        const valueProps = resolveProps.resolveProps(sep3 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -4597,7 +4597,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep2, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep3, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -4688,7 +4688,7 @@ var require_resolve_end = __commonJS({
       let comment = "";
       if (end) {
         let hasSpace = false;
-        let sep2 = "";
+        let sep3 = "";
         for (const token2 of end) {
           const { source, type } = token2;
           switch (type) {
@@ -4702,13 +4702,13 @@ var require_resolve_end = __commonJS({
               if (!comment)
                 comment = cb;
               else
-                comment += sep2 + cb;
-              sep2 = "";
+                comment += sep3 + cb;
+              sep3 = "";
               break;
             }
             case "newline":
               if (comment)
-                sep2 += source;
+                sep3 += source;
               hasSpace = true;
               break;
             default:
@@ -4751,18 +4751,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key, sep: sep2, value } = collItem;
+        const { start, key, sep: sep3, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key ?? sep2?.[0],
+          next: key ?? sep3?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep2 && !value) {
+          if (!props.anchor && !props.tag && !sep3 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -4816,8 +4816,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap2 && !sep2 && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
+        if (!isMap2 && !sep3 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep3, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -4829,7 +4829,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep2 ?? [], {
+          const valueProps = resolveProps.resolveProps(sep3 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -4840,8 +4840,8 @@ var require_resolve_flow_collection = __commonJS({
           });
           if (valueProps.found) {
             if (!isMap2 && !props.found && ctx.options.strict) {
-              if (sep2)
-                for (const st of sep2) {
+              if (sep3)
+                for (const st of sep3) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -4858,7 +4858,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep2, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep3, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -5038,7 +5038,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep2 = "";
+      let sep3 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -5055,24 +5055,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep2 + indent.slice(trimIndent) + content;
-          sep2 = "\n";
+          value += sep3 + indent.slice(trimIndent) + content;
+          sep3 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep2 === " ")
-            sep2 = "\n";
-          else if (!prevMoreIndented && sep2 === "\n")
-            sep2 = "\n\n";
-          value += sep2 + indent.slice(trimIndent) + content;
-          sep2 = "\n";
+          if (sep3 === " ")
+            sep3 = "\n";
+          else if (!prevMoreIndented && sep3 === "\n")
+            sep3 = "\n\n";
+          value += sep3 + indent.slice(trimIndent) + content;
+          sep3 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep2 === "\n")
+          if (sep3 === "\n")
             value += "\n";
           else
-            sep2 = "\n";
+            sep3 = "\n";
         } else {
-          value += sep2 + content;
-          sep2 = " ";
+          value += sep3 + content;
+          sep3 = " ";
           prevMoreIndented = false;
         }
       }
@@ -5254,25 +5254,25 @@ var require_resolve_flow_scalar = __commonJS({
       if (!match)
         return source;
       let res = match[1];
-      let sep2 = " ";
+      let sep3 = " ";
       let pos = first.lastIndex;
       line.lastIndex = pos;
       while (match = line.exec(source)) {
         if (match[1] === "") {
-          if (sep2 === "\n")
-            res += sep2;
+          if (sep3 === "\n")
+            res += sep3;
           else
-            sep2 = "\n";
+            sep3 = "\n";
         } else {
-          res += sep2 + match[1];
-          sep2 = " ";
+          res += sep3 + match[1];
+          sep3 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep2 + (match?.[1] ?? "");
+      return res + sep3 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -6079,14 +6079,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key, sep: sep2, value }) {
+    function stringifyItem({ start, key, sep: sep3, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key)
         res += stringifyToken(key);
-      if (sep2)
-        for (const st of sep2)
+      if (sep3)
+        for (const st of sep3)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -7236,18 +7236,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep2;
+          let sep3;
           if (scalar.end) {
-            sep2 = scalar.end;
-            sep2.push(this.sourceToken);
+            sep3 = scalar.end;
+            sep3.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep2 = [this.sourceToken];
+            sep3 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep: sep2 }]
+            items: [{ start, key: scalar, sep: sep3 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -7400,15 +7400,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key = it.key;
-                  const sep2 = it.sep;
-                  sep2.push(this.sourceToken);
+                  const sep3 = it.sep;
+                  sep3.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key, sep: sep2 }]
+                    items: [{ start: start2, key, sep: sep3 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -7602,13 +7602,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep2 = fc.end.splice(1, fc.end.length);
-            sep2.push(this.sourceToken);
+            const sep3 = fc.end.splice(1, fc.end.length);
+            sep3.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep: sep2 }]
+              items: [{ start, key: fc, sep: sep3 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -7900,7 +7900,7 @@ module.exports = __toCommonJS(service_exports);
 
 // src/service/http.ts
 var import_node_http = require("node:http");
-var import_node_path4 = require("node:path");
+var import_node_path5 = require("node:path");
 
 // src/service/board-telemetry.ts
 var import_node_crypto = require("node:crypto");
@@ -7914,13 +7914,14 @@ var import_promises = require("node:fs/promises");
 var import_node_path = require("node:path");
 
 // package.json
-var version = "1.5.0";
+var version = "1.5.0-dre.1";
 
 // src/service/cli.ts
 var COMMAND_TIMEOUT_MS = 15e3;
 var STDOUT_BYTES = 1024 * 1024;
 var STDERR_BYTES = 64 * 1024;
 var TERMINATION_GRACE_MS = 500;
+var CLI_SHUTDOWN_RESERVE_MS = 2 * TERMINATION_GRACE_MS + 50;
 var MAX_RESPONSE_BYTES = 24e4;
 var ServiceFault = class extends Error {
   constructor(code, message, status, outcome, openspec) {
@@ -8293,15 +8294,60 @@ function createBoardTelemetry(dataDir) {
 }
 
 // src/service/openspec.ts
-var import_promises3 = require("node:fs/promises");
+var import_promises4 = require("node:fs/promises");
 var import_node_crypto2 = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path3 = require("node:path");
+var import_node_path4 = require("node:path");
 var import_yaml = __toESM(require_dist(), 1);
 
 // src/model.ts
+function requiredArtifactIds(change) {
+  const byId = new Map(change.artifacts.map((artifact) => [artifact.id, artifact]));
+  const required = /* @__PURE__ */ new Set();
+  const visit = (id) => {
+    if (required.has(id)) return;
+    required.add(id);
+    byId.get(id)?.requires.forEach(visit);
+  };
+  change.applyRequires.forEach(visit);
+  return required;
+}
+function deriveChange(change) {
+  const required = requiredArtifactIds(change);
+  const applicable = change.artifacts.filter((artifact) => required.has(artifact.id));
+  const completedArtifacts = applicable.filter(
+    (artifact) => artifact.status === "done" || artifact.status === "skipped"
+  ).length;
+  const pendingCondition = applicable.some(
+    (artifact) => artifact.status !== "done" && artifact.status !== "skipped"
+  );
+  const stage = pendingCondition ? "planning" : change.totalTasks === 0 || change.completedTasks === 0 ? "ready" : change.completedTasks === change.totalTasks ? "complete" : "progress";
+  return {
+    ...change,
+    stage,
+    completedArtifacts,
+    totalArtifacts: applicable.length,
+    pendingCondition
+  };
+}
 function isChangeName(value) {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+var MAX_ARCHIVE_LOOKUP = 32;
+function archiveFolderChange(name) {
+  const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
+  return dated ? { id: dated[2], date: dated[1] } : { id: name, date: "" };
+}
+function pendingArchivesById(entries, requested) {
+  const latest = /* @__PURE__ */ new Map();
+  for (const { name, completedTasks, totalTasks } of entries) {
+    const { id, date } = archiveFolderChange(name);
+    if (!requested.has(id) || !isChangeName(id)) continue;
+    const prior = latest.get(id);
+    if (!prior || date > prior.date)
+      latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
+  }
+  return [...latest.values()].map(({ entry }) => entry).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
 // src/contracts.ts
@@ -8369,6 +8415,7 @@ function string(value) {
   if (typeof value !== "string" || !value.length) throw new Error("Invalid string.");
   return value;
 }
+var archiveCommand = (change, skipSpecs) => `openspec archive "${change}" --yes${skipSpecs ? " --skip-specs" : ""} --json`;
 function count(value) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw new Error("Invalid task count.");
@@ -8523,9 +8570,158 @@ function decodeTasks(value) {
   return tasks;
 }
 
+// src/service/git.ts
+var import_cross_spawn2 = __toESM(require_cross_spawn(), 1);
+var import_promises3 = require("node:fs/promises");
+var import_node_path3 = require("node:path");
+var OUTPUT_BYTES = 1024 * 1024;
+var STDERR_BYTES2 = 64 * 1024;
+var TERMINATION_GRACE_MS2 = 500;
+var BASE_REFS = [
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+  "refs/heads/main",
+  "refs/heads/master"
+];
+var READ_ONLY = ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false"];
+var badOutput = () => serviceError("BAD_GIT_OUTPUT", "Invalid Git output.", 502);
+var timedOut = () => serviceError("GIT_TIMEOUT", "Git request timed out.", 504);
+var gitUnavailable = () => serviceError("GIT_UNAVAILABLE", "Git is unavailable.", 503);
+async function runGit(cwd, args, deadline, binary = "git") {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw timedOut();
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("GIT_"))
+  );
+  return await new Promise((resolve3, reject) => {
+    let child;
+    try {
+      child = (0, import_cross_spawn2.default)(binary, args, {
+        cwd,
+        env: { ...env, LC_ALL: "C", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true
+      });
+    } catch {
+      reject(gitUnavailable());
+      return;
+    }
+    const stdout = [];
+    const stderr = [];
+    let fault = null;
+    let settled = false;
+    let grace;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      if ("code" in result && typeof result.code === "number") resolve3(result);
+      else reject(result);
+    };
+    const terminate = (error) => {
+      if (fault) return;
+      fault = error;
+      child.kill("SIGTERM");
+      grace = setTimeout(() => {
+        child.kill("SIGKILL");
+        grace = setTimeout(() => finish(error), TERMINATION_GRACE_MS2);
+      }, TERMINATION_GRACE_MS2);
+    };
+    const timer = setTimeout(() => terminate(timedOut()), remaining);
+    for (const [stream, output, limit] of [
+      [child.stdout, stdout, OUTPUT_BYTES],
+      [child.stderr, stderr, STDERR_BYTES2]
+    ]) {
+      let size = 0;
+      stream.on("data", (value) => {
+        size += value.length;
+        if (size > limit)
+          terminate(serviceError("GIT_OUTPUT_TOO_LARGE", "Git output is too large.", 413));
+        else output.push(value);
+      });
+    }
+    child.on("error", () => finish(gitUnavailable()));
+    child.on("close", (code) => {
+      if (fault) return finish(fault);
+      if (code === null) return finish(timedOut());
+      finish({
+        code,
+        stdout: Buffer.concat(stdout).toString("utf8"),
+        stderr: Buffer.concat(stderr).toString("utf8")
+      });
+    });
+  });
+}
+function inside(path, parent) {
+  const suffix = (0, import_node_path3.relative)(parent, path);
+  return suffix !== ".." && !suffix.startsWith(`..${import_node_path3.sep}`) && !(0, import_node_path3.isAbsolute)(suffix);
+}
+async function isRealDirectory(path) {
+  try {
+    return (await (0, import_promises3.lstat)(path)).isDirectory() && await (0, import_promises3.realpath)(path) === path;
+  } catch (caught) {
+    if (caught.code === "ENOENT") return false;
+    throw caught;
+  }
+}
+function treeNames(output, prefix) {
+  const names2 = /* @__PURE__ */ new Set();
+  if (output === "") return names2;
+  if (!output.endsWith("\0")) throw badOutput();
+  for (const path of output.slice(0, -1).split("\0")) {
+    if (!path.startsWith(prefix)) throw badOutput();
+    const name = path.slice(prefix.length);
+    if (!name || name.includes("/")) throw badOutput();
+    names2.add(name);
+  }
+  return names2;
+}
+async function pendingArchiveNames(directory, root, planningRoot, names2, deadline, binary = "git") {
+  if (planningRoot !== (0, import_node_path3.join)(root, "openspec")) return null;
+  const archive = (0, import_node_path3.join)(planningRoot, "changes", "archive");
+  if (!names2.length || !await isRealDirectory(archive)) return [];
+  let top;
+  try {
+    const reported = await runGit(directory, ["rev-parse", "--show-toplevel"], deadline, binary);
+    if (reported.code !== 0) return null;
+    if (!reported.stdout.endsWith("\n") || !(0, import_node_path3.isAbsolute)(reported.stdout.slice(0, -1)))
+      throw badOutput();
+    top = await (0, import_promises3.realpath)(reported.stdout.slice(0, -1));
+  } catch (caught) {
+    if (caught.code === "GIT_UNAVAILABLE") return null;
+    throw caught;
+  }
+  if (!inside(planningRoot, top)) return null;
+  const refs = await runGit(
+    top,
+    [...READ_ONLY, "for-each-ref", "--format=%(refname)", ...BASE_REFS],
+    deadline,
+    binary
+  );
+  if (refs.code !== 0 || refs.stdout && !refs.stdout.endsWith("\n")) throw badOutput();
+  const available = new Set(refs.stdout ? refs.stdout.slice(0, -1).split("\n") : []);
+  const base = BASE_REFS.find((ref) => available.has(ref)) ?? "HEAD";
+  const prefix = `${(0, import_node_path3.relative)(top, archive).split(import_node_path3.sep).join("/")}/`;
+  const listed = await runGit(
+    top,
+    [...READ_ONLY, "ls-tree", "-d", "--name-only", "-z", base, "--", prefix],
+    deadline,
+    binary
+  );
+  if (listed.code !== 0) {
+    if (base === "HEAD" && /^fatal: Not a valid object name HEAD\r?\n?$/.test(listed.stderr))
+      return names2;
+    throw badOutput();
+  }
+  const landed = treeNames(listed.stdout, prefix);
+  return names2.filter((name) => !landed.has(name));
+}
+
 // src/service/openspec.ts
 var failure = (error) => ({ ok: false, error });
-var inside = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path3.sep}`);
+var inside2 = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path4.sep}`);
 function profileFromConfig(value) {
   if (value.profile === void 0) return null;
   const { profile: name, workflows } = value;
@@ -8535,12 +8731,12 @@ function profileFromConfig(value) {
   const list = name === "core" ? coreWorkflows : workflows;
   return list || name === "custom" ? { name, workflows: [...new Set(list ?? [])] } : null;
 }
-function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, beforeMutation = () => {
-}, metadataWrites = /* @__PURE__ */ new Map()) {
+function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises4.rm, beforeMutation = () => {
+}, metadataWrites = /* @__PURE__ */ new Map(), gitBinary = "git") {
   async function noRoot(directory, message = "This directory does not resolve to an OpenSpec project.") {
     let presence = "present";
     try {
-      await (0, import_promises3.lstat)((0, import_node_path3.join)(directory, "openspec"));
+      await (0, import_promises4.lstat)((0, import_node_path4.join)(directory, "openspec"));
     } catch (caught) {
       if (caught.code === "ENOENT") presence = "absent";
       else throw caught;
@@ -8548,13 +8744,13 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     return new ServiceFault("NO_OPENSPEC_ROOT", message, 404, void 0, presence);
   }
   function validDirectory(directory) {
-    if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+    if (!(0, import_node_path4.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
       throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
   }
   async function planningScope(root, expectedPlanning) {
     try {
-      const planningRoot = await (0, import_promises3.realpath)((0, import_node_path3.join)(root, "openspec"));
-      const stat2 = await (0, import_promises3.lstat)(planningRoot, { bigint: true });
+      const planningRoot = await (0, import_promises4.realpath)((0, import_node_path4.join)(root, "openspec"));
+      const stat2 = await (0, import_promises4.lstat)(planningRoot, { bigint: true });
       if (!stat2.isDirectory()) throw new Error("Planning is not a directory.");
       const planning = JSON.stringify([planningRoot, stat2.dev.toString(), stat2.ino.toString()]);
       if (planning.length > 4096) throw new Error("Planning identity exceeds bounds.");
@@ -8576,7 +8772,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     if (!result.ok) return result.value?.root === null ? noRoot(directory) : result.error;
     const root = result.value.root?.path;
     if (typeof root !== "string") return noRoot(directory);
-    const canonical = await (0, import_promises3.realpath)(root);
+    const canonical = await (0, import_promises4.realpath)(root);
     if (expectedRoot !== void 0 && canonical !== expectedRoot)
       return serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409);
     return planningScope(canonical, expectedPlanning);
@@ -8589,14 +8785,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       const root = result.value.root;
       if (!root || typeof root.path !== "string" || root.source === "implicit")
         return failure(await noRoot(directory));
-      if (current && await (0, import_promises3.realpath)(root.path) !== current.root)
+      if (current && await (0, import_promises4.realpath)(root.path) !== current.root)
         return failure(
           serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409)
         );
     }
     if (!result.ok) return result;
     const reported = result.value.root?.path;
-    if (current && reported !== void 0 && (typeof reported !== "string" || await (0, import_promises3.realpath)(reported) !== current.root))
+    if (current && reported !== void 0 && (typeof reported !== "string" || await (0, import_promises4.realpath)(reported) !== current.root))
       return failure(
         serviceError(
           "ROOT_CHANGED",
@@ -8618,26 +8814,26 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     return { ...current, changeRoot, status: result.value };
   }
   async function validatedChange(current, change, status) {
-    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
-    const target = (0, import_node_path3.join)(parent, change);
+    const parent = (0, import_node_path4.join)(current.planningRoot, "changes");
+    const target = (0, import_node_path4.join)(parent, change);
     for (const path of [parent, target]) {
       try {
-        if ((await (0, import_promises3.lstat)(path)).isSymbolicLink())
+        if ((await (0, import_promises4.lstat)(path)).isSymbolicLink())
           throw serviceError("BAD_CHANGE_ROOT", "Change path is not a real named directory.", 409);
       } catch (caught) {
         if (caught.code !== "ENOENT") throw caught;
       }
     }
-    if (status && (typeof status.changeRoot !== "string" || await (0, import_promises3.realpath)(status.changeRoot) !== target))
+    if (status && (typeof status.changeRoot !== "string" || await (0, import_promises4.realpath)(status.changeRoot) !== target))
       throw serviceError("BAD_CHANGE_ROOT", "OpenSpec returned an unsafe change path.", 502);
     for (const path of [parent, target]) {
-      const stat2 = await (0, import_promises3.lstat)(path);
-      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises3.realpath)(path) !== path)
+      const stat2 = await (0, import_promises4.lstat)(path);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises4.realpath)(path) !== path)
         throw serviceError("BAD_CHANGE_ROOT", "Change path is not a real named directory.", 409);
     }
     if (status) {
       const home = status.planningHome;
-      if (typeof status.changeRoot !== "string" || await (0, import_promises3.realpath)(status.changeRoot) !== target || home?.changesDir !== void 0 && (typeof home.changesDir !== "string" || await (0, import_promises3.realpath)(home.changesDir) !== parent))
+      if (typeof status.changeRoot !== "string" || await (0, import_promises4.realpath)(status.changeRoot) !== target || home?.changesDir !== void 0 && (typeof home.changesDir !== "string" || await (0, import_promises4.realpath)(home.changesDir) !== parent))
         throw serviceError("BAD_CHANGE_ROOT", "OpenSpec returned an unsafe change path.", 502);
     }
     return target;
@@ -8657,23 +8853,23 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       const directory = pending.pop();
       if (visited.has(directory)) continue;
       visited.add(directory);
-      for (const entry of await (0, import_promises3.readdir)(directory, { withFileTypes: true })) {
+      for (const entry of await (0, import_promises4.readdir)(directory, { withFileTypes: true })) {
         if (++entries > 1e4)
           throw serviceError(
             "INPUTS_TOO_LARGE",
             "Change input tree exceeds validation bounds.",
             413
           );
-        const path = (0, import_node_path3.join)(directory, entry.name);
+        const path = (0, import_node_path4.join)(directory, entry.name);
         if (entry.isSymbolicLink()) {
-          const canonical = await (0, import_promises3.realpath)(path);
-          if (!inside(canonical, target))
+          const canonical = await (0, import_promises4.realpath)(path);
+          if (!inside2(canonical, target))
             throw serviceError(
               "BAD_DOCUMENT_PATH",
               "Task input link is outside the selected change.",
               502
             );
-          if ((await (0, import_promises3.lstat)(canonical)).isDirectory()) pending.push(canonical);
+          if ((await (0, import_promises4.lstat)(canonical)).isDirectory()) pending.push(canonical);
         } else if (entry.isDirectory()) pending.push(path);
       }
     }
@@ -8689,10 +8885,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     return error;
   }
   async function validateMetadata(current, change) {
-    const target = (0, import_node_path3.join)(current.planningRoot, "changes", change);
+    const target = (0, import_node_path4.join)(current.planningRoot, "changes", change);
     try {
       await validatedChange(current, change);
-      if (!inside(await (0, import_promises3.realpath)((0, import_node_path3.join)(target, ".openspec.yaml")), target))
+      if (!inside2(await (0, import_promises4.realpath)((0, import_node_path4.join)(target, ".openspec.yaml")), target))
         throw serviceError(
           "BAD_METADATA_PATH",
           "Goal metadata is outside the selected change.",
@@ -8712,7 +8908,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
         throw new Error("Duplicate change.");
       const reported = result.value.root?.path;
       return {
-        root: typeof reported === "string" ? await (0, import_promises3.realpath)(reported) : current.root,
+        root: typeof reported === "string" ? await (0, import_promises4.realpath)(reported) : current.root,
         changes: changes2
       };
     } catch {
@@ -8720,18 +8916,18 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     }
   }
   async function metadataFor(state) {
-    const metadataPath = (0, import_node_path3.resolve)(state.changeRoot, ".openspec.yaml");
+    const metadataPath = (0, import_node_path4.resolve)(state.changeRoot, ".openspec.yaml");
     let canonical;
     try {
-      canonical = await (0, import_promises3.realpath)(metadataPath);
+      canonical = await (0, import_promises4.realpath)(metadataPath);
     } catch (caught) {
       if (caught.code === "ENOENT")
         return { goal: null, affectedAreas: [] };
       throw caught;
     }
-    if (!inside(canonical, state.changeRoot))
+    if (!inside2(canonical, state.changeRoot))
       throw serviceError("BAD_DOCUMENT_PATH", "Change metadata is outside the change.", 502);
-    const file2 = await (0, import_promises3.open)(canonical, "r");
+    const file2 = await (0, import_promises4.open)(canonical, "r");
     let metadata2;
     try {
       const buffer = Buffer.alloc(240001);
@@ -8825,10 +9021,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       return { ok: true, value: { root: expectedRoot, planning: current2.planning, changes: changes3 } };
     }
     const current = await planningScope(expectedRoot, expectedPlanning);
-    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
-    if ((await (0, import_promises3.lstat)(parent)).isSymbolicLink())
+    const parent = (0, import_node_path4.join)(current.planningRoot, "changes");
+    if ((await (0, import_promises4.lstat)(parent)).isSymbolicLink())
       throw serviceError("BAD_CHANGE_ROOT", "Changes parent is not a real directory.", 409);
-    const entries = await (0, import_promises3.readdir)(parent, { withFileTypes: true });
+    const entries = await (0, import_promises4.readdir)(parent, { withFileTypes: true });
     if (entries.length > 1e4)
       throw serviceError("INPUTS_TOO_LARGE", "Planning tree exceeds validation bounds.", 413);
     for (const entry of entries)
@@ -8887,9 +9083,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       const outputs = entry.existingOutputPaths;
       if (!Array.isArray(outputs)) throw new Error("Invalid artefact outputs.");
       for (const path of outputs) {
-        if (typeof path !== "string" || !(0, import_node_path3.isAbsolute)(path)) throw new Error("Invalid output path.");
-        const selector = (0, import_node_path3.relative)(state.changeRoot, await (0, import_promises3.realpath)(path));
-        if (!selector || selector === ".." || selector.startsWith(`..${import_node_path3.sep}`) || (0, import_node_path3.isAbsolute)(selector))
+        if (typeof path !== "string" || !(0, import_node_path4.isAbsolute)(path)) throw new Error("Invalid output path.");
+        const selector = (0, import_node_path4.relative)(state.changeRoot, await (0, import_promises4.realpath)(path));
+        if (!selector || selector === ".." || selector.startsWith(`..${import_node_path4.sep}`) || (0, import_node_path4.isAbsolute)(selector))
           throw serviceError(
             "BAD_DOCUMENT_PATH",
             "Document path is outside the selected change.",
@@ -8903,12 +9099,12 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     );
   }
   async function readDocument(state, selected) {
-    const path = await (0, import_promises3.realpath)((0, import_node_path3.resolve)(state.changeRoot, selected.selector));
-    if (!inside(path, state.changeRoot))
+    const path = await (0, import_promises4.realpath)((0, import_node_path4.resolve)(state.changeRoot, selected.selector));
+    if (!inside2(path, state.changeRoot))
       return failure(
         serviceError("BAD_DOCUMENT_PATH", "Document path is outside the selected change.", 502)
       );
-    const file2 = await (0, import_promises3.open)(path, "r");
+    const file2 = await (0, import_promises4.open)(path, "r");
     try {
       const buffer = Buffer.alloc(240001);
       let length = 0;
@@ -8986,14 +9182,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       );
     const current = await context(directory, expectedRoot, expectedPlanning);
     if ("code" in current) return failure(current);
-    const pinned = await context((0, import_node_path3.dirname)(current.planningRoot));
+    const pinned = await context((0, import_node_path4.dirname)(current.planningRoot));
     if ("code" in pinned) return failure(pinned);
     if (pinned.planning !== current.planning)
       return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
     const confirmed = await context(directory, current.root, current.planning);
     if ("code" in confirmed) return failure(confirmed);
-    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
-    const parentStat = await (0, import_promises3.lstat)(parent);
+    const parent = (0, import_node_path4.join)(current.planningRoot, "changes");
+    const parentStat = await (0, import_promises4.lstat)(parent);
     if (parentStat.isSymbolicLink() || !parentStat.isDirectory())
       return failure(
         serviceError("BAD_CHANGE_ROOT", "Changes parent is not a real directory.", 409)
@@ -9046,25 +9242,25 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404));
     const status = await checked(directory, ["status", "--change", change], current);
     if (!status.ok) return status;
-    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
-    const target = (0, import_node_path3.join)(parent, change);
+    const parent = (0, import_node_path4.join)(current.planningRoot, "changes");
+    const target = (0, import_node_path4.join)(parent, change);
     try {
       await validatedChange(current, change, status.value);
       const identities = await Promise.all(
         [current.planningRoot, parent, target].map(async (path) => {
-          const stat2 = await (0, import_promises3.lstat)(path, { bigint: true });
+          const stat2 = await (0, import_promises4.lstat)(path, { bigint: true });
           return { path, dev: stat2.dev, ino: stat2.ino };
         })
       );
       const confirmed = await context(directory, expectedRoot, current.planning);
       if ("code" in confirmed) return failure(confirmed);
       for (const { path, dev, ino } of identities) {
-        const stat2 = await (0, import_promises3.lstat)(path, { bigint: true });
+        const stat2 = await (0, import_promises4.lstat)(path, { bigint: true });
         if (stat2.isSymbolicLink() || !stat2.isDirectory())
           return failure(
             serviceError("BAD_CHANGE_ROOT", "Change path is not a real directory.", 409)
           );
-        if (stat2.dev !== dev || stat2.ino !== ino || await (0, import_promises3.realpath)(path) !== path)
+        if (stat2.dev !== dev || stat2.ino !== ino || await (0, import_promises4.realpath)(path) !== path)
           return failure(
             serviceError(
               "ROOT_CHANGED",
@@ -9073,7 +9269,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
             )
           );
       }
-      if (await (0, import_promises3.realpath)(current.root) !== current.root || await (0, import_promises3.realpath)(parent) !== parent || await (0, import_promises3.realpath)(target) !== target || !(await (0, import_promises3.lstat)(target)).isDirectory())
+      if (await (0, import_promises4.realpath)(current.root) !== current.root || await (0, import_promises4.realpath)(parent) !== parent || await (0, import_promises4.realpath)(target) !== target || !(await (0, import_promises4.lstat)(target)).isDirectory())
         return failure(serviceError("ROOT_CHANGED", "OpenSpec root changed during deletion.", 409));
       beforeRemove();
       await remove(target, { recursive: true });
@@ -9084,6 +9280,88 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       throw caught;
     }
   }
+  async function archiveChange(directory, change, expectedRoot, expectedPlanning, skipSpecs) {
+    if (!isChangeName(change))
+      return failure(serviceError("BAD_CHANGE", "Change name is invalid."));
+    const current = await context(directory, expectedRoot, expectedPlanning);
+    if ("code" in current) return failure(current);
+    const listing = await list(directory, current);
+    if ("code" in listing) return failure(listing);
+    const entry = listing.changes.find(({ id }) => id === change);
+    if (!entry)
+      return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404));
+    if (entry.totalTasks === 0 || entry.completedTasks !== entry.totalTasks)
+      return failure(
+        serviceError(
+          "CHANGE_INCOMPLETE",
+          "Tasks are incomplete. Refresh to see the current state.",
+          409
+        )
+      );
+    const pinned = await context((0, import_node_path4.dirname)(current.planningRoot));
+    if ("code" in pinned) return failure(pinned);
+    if (pinned.planning !== current.planning)
+      return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
+    let state;
+    try {
+      state = await changeState(directory, change, current);
+    } catch (caught) {
+      if (caught.code === "ENOENT")
+        return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer available.", 404));
+      throw caught;
+    }
+    if ("code" in state) return failure(state);
+    let stage;
+    try {
+      stage = deriveChange({
+        id: change,
+        goal: null,
+        affectedAreas: [],
+        artifacts: decodeArtifacts(state.status.artifacts, state.status.applyRequires),
+        applyRequires: state.status.applyRequires,
+        completedTasks: entry.completedTasks,
+        totalTasks: entry.totalTasks
+      }).stage;
+    } catch {
+      return failure(serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec change data.", 502));
+    }
+    if (stage !== "complete")
+      return failure(
+        serviceError(
+          "CHANGE_INCOMPLETE",
+          "Planning is incomplete. Refresh to see the current state.",
+          409
+        )
+      );
+    const args = ["archive", change, "--yes", ...skipSpecs ? ["--skip-specs"] : []];
+    beforeMutation(CLI_SHUTDOWN_RESERVE_MS);
+    let output;
+    try {
+      const result = await checked(pinned.root, args, pinned, true, true);
+      const archive = result.value?.archive;
+      if (result.ok && archive?.change === change && typeof archive.archivedAs === "string" && (archive.archivedAs === change || archive.archivedAs.endsWith(`-${change}`)) && (archive.warnings === void 0 || Array.isArray(archive.warnings) && archive.warnings.every((item) => typeof item === "string" && item.length > 0)))
+        return {
+          ok: true,
+          value: {
+            outcome: "archived",
+            archivedAs: archive.archivedAs,
+            warnings: archive.warnings ?? []
+          }
+        };
+      output = result.ok || result.value ? JSON.stringify(result.value, null, 2) : result.error.message;
+    } catch (caught) {
+      if (!(caught instanceof ServiceFault)) throw caught;
+      output = caught.message;
+    }
+    return {
+      ok: true,
+      value: {
+        outcome: "failed",
+        command: archiveCommand(change, skipSpecs),
+        output: output.slice(0, 2e4) || "OpenSpec returned no output."
+      }
+    };
+  }
   async function scoped(directory, expectedRoot, expectedPlanning) {
     validDirectory(directory);
     validDirectory(expectedRoot);
@@ -9093,10 +9371,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
   }
   async function namedDirectory(parent, name) {
     if (!isChangeName(name)) throw serviceError("BAD_CHANGE", "Invalid named path.");
-    const target = (0, import_node_path3.join)(parent, name);
+    const target = (0, import_node_path4.join)(parent, name);
     for (const path of [parent, target]) {
-      const stat2 = await (0, import_promises3.lstat)(path);
-      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises3.realpath)(path) !== path)
+      const stat2 = await (0, import_promises4.lstat)(path);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises4.realpath)(path) !== path)
         throw serviceError("BAD_DOCUMENT_PATH", "Path is not a real contained directory.", 409);
     }
     return target;
@@ -9118,9 +9396,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     const entries = await archivedListing(directory, current);
     if (!entries.some((entry) => entry.id === change))
       throw serviceError("CHANGE_UNAVAILABLE", "Archived change is no longer listed.", 404);
-    await namedDirectory((0, import_node_path3.join)(current.planningRoot, "changes"), "archive");
+    await namedDirectory((0, import_node_path4.join)(current.planningRoot, "changes"), "archive");
     const changeRoot = await namedDirectory(
-      (0, import_node_path3.join)(current.planningRoot, "changes", "archive"),
+      (0, import_node_path4.join)(current.planningRoot, "changes", "archive"),
       change
     );
     return { ...current, changeRoot };
@@ -9130,9 +9408,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     const entries = await archivedListing(directory, current);
     const changes2 = [];
     for (const entry of entries) {
-      await namedDirectory((0, import_node_path3.join)(current.planningRoot, "changes"), "archive");
+      await namedDirectory((0, import_node_path4.join)(current.planningRoot, "changes"), "archive");
       const changeRoot = await namedDirectory(
-        (0, import_node_path3.join)(current.planningRoot, "changes", "archive"),
+        (0, import_node_path4.join)(current.planningRoot, "changes", "archive"),
         entry.id
       );
       try {
@@ -9145,32 +9423,79 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     await planningScope(current.root, current.planning);
     return { ok: true, value: { root: current.root, planning: current.planning, changes: changes2 } };
   }
+  async function pendingArchives(directory, expectedRoot, requested, deadline, expectedPlanning) {
+    if (!Array.isArray(requested) || !requested.length || requested.length > MAX_ARCHIVE_LOOKUP || !requested.every((item) => typeof item === "string" && isChangeName(item)))
+      return failure(serviceError("BAD_CHANGE", "Change names are invalid."));
+    const changes2 = new Set(requested);
+    validDirectory(directory);
+    validDirectory(expectedRoot);
+    const archivedAs = (name) => changes2.has(archiveFolderChange(name).id);
+    const planned = await planningScope(expectedRoot, expectedPlanning);
+    const done = (entries2) => ({
+      ok: true,
+      value: {
+        root: planned.root,
+        planning: planned.planning,
+        changes: pendingArchivesById(
+          entries2.map(({ id, ...counts }) => ({ name: id, ...counts })),
+          changes2
+        )
+      }
+    });
+    let folders = [];
+    try {
+      folders = await (0, import_promises4.readdir)((0, import_node_path4.join)(planned.planningRoot, "changes", "archive"));
+    } catch (caught) {
+      const code = caught.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw caught;
+    }
+    if (!folders.some(archivedAs)) {
+      await planningScope(planned.root, planned.planning);
+      return done([]);
+    }
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const entries = (await archivedListing(directory, current)).filter(
+      (entry) => archivedAs(entry.id)
+    );
+    const names2 = await pendingArchiveNames(
+      await (0, import_promises4.realpath)(directory),
+      current.root,
+      current.planningRoot,
+      entries.map((entry) => entry.id),
+      deadline,
+      gitBinary
+    );
+    await planningScope(current.root, current.planning);
+    if (names2 === null) return done([]);
+    const pending = new Set(names2);
+    return done(entries.filter((entry) => pending.has(entry.id)));
+  }
   async function archivedFiles(changeRoot) {
     const documents = [];
     let entries = 0;
     async function walk(directory, depth) {
-      for (const entry of await (0, import_promises3.readdir)(directory, { withFileTypes: true })) {
+      for (const entry of await (0, import_promises4.readdir)(directory, { withFileTypes: true })) {
         if (++entries > 1e4)
           throw serviceError("INPUTS_TOO_LARGE", "Archived tree exceeds bounds.", 413);
-        const path = (0, import_node_path3.join)(directory, entry.name);
+        const path = (0, import_node_path4.join)(directory, entry.name);
         if (entry.isDirectory()) {
           if (directory === changeRoot && entry.name !== "specs") continue;
           if (depth >= 4)
             throw serviceError("INPUTS_TOO_LARGE", "Archived document depth exceeds bounds.", 413);
           await walk(path, depth + 1);
         } else if (entry.name.endsWith(".md") || entry.isSymbolicLink()) {
-          const canonical = await (0, import_promises3.realpath)(path);
-          if (!inside(canonical, changeRoot))
+          const canonical = await (0, import_promises4.realpath)(path);
+          if (!inside2(canonical, changeRoot))
             throw serviceError(
               "BAD_DOCUMENT_PATH",
               "Archived document is outside the change.",
               502
             );
           if (!entry.name.endsWith(".md")) continue;
-          if (!(await (0, import_promises3.lstat)(canonical)).isFile())
+          if (!(await (0, import_promises4.lstat)(canonical)).isFile())
             throw serviceError("BAD_DOCUMENT_PATH", "Archived document is not a file.", 502);
-          const selector = (0, import_node_path3.relative)(changeRoot, path);
-          const artifactId = selector.startsWith(`specs${import_node_path3.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
+          const selector = (0, import_node_path4.relative)(changeRoot, path);
+          const artifactId = selector.startsWith(`specs${import_node_path4.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
           documents.push({ artifactId, selector, label: selector });
           if (documents.length > 200)
             throw serviceError("INPUTS_TOO_LARGE", "Too many archived documents.", 413);
@@ -9233,7 +9558,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       value = [...new Set(value.map((item) => item.trim().toLowerCase()))];
     } else throw serviceError("BAD_METADATA", "Unknown metadata field.");
     const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
-    const path = (0, import_node_path3.join)(state.changeRoot, ".openspec.yaml");
+    const path = (0, import_node_path4.join)(state.changeRoot, ".openspec.yaml");
     const previous = metadataWrites.get(path);
     let release;
     const pending = new Promise((resolve3) => release = resolve3);
@@ -9257,7 +9582,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       });
       if (!read.ok) throw read.error;
       text = read.value.content;
-      mode = (await (0, import_promises3.lstat)(await (0, import_promises3.realpath)(path))).mode & 511;
+      mode = (await (0, import_promises4.lstat)(await (0, import_promises4.realpath)(path))).mode & 511;
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
     }
@@ -9269,14 +9594,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     const encoded = document.toString();
     if (Buffer.byteLength(encoded) > 24e4)
       throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);
-    const temporary = (0, import_node_path3.join)(state.changeRoot, `.metadata-${(0, import_node_crypto2.randomUUID)()}.tmp`);
+    const temporary = (0, import_node_path4.join)(state.changeRoot, `.metadata-${(0, import_node_crypto2.randomUUID)()}.tmp`);
     let created = false;
     try {
       await scoped(directory, state.root, state.planning);
       await validatedChange(state, change);
       await validateMetadata(state, change);
       beforeMutation();
-      const file2 = await (0, import_promises3.open)(temporary, "wx", 384);
+      const file2 = await (0, import_promises4.open)(temporary, "wx", 384);
       created = true;
       try {
         await file2.writeFile(encoded, "utf8");
@@ -9287,12 +9612,12 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       await planningScope(state.root, state.planning);
       await validatedChange(state, change);
       beforeMutation();
-      await (0, import_promises3.rename)(temporary, path);
+      await (0, import_promises4.rename)(temporary, path);
       created = false;
       const result = await getMetadata(directory, change, state.root, state.planning);
       return result;
     } finally {
-      if (created) await (0, import_promises3.rm)(temporary, { force: true });
+      if (created) await (0, import_promises4.rm)(temporary, { force: true });
     }
   }
   async function skills(directory, projectRoot = directory) {
@@ -9300,10 +9625,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     validDirectory(projectRoot);
     const home = process.env.HOME || (0, import_node_os.homedir)();
     const locations = [
-      [(0, import_node_path3.join)(projectRoot, ".agents", "skills"), (0, import_node_path3.join)(projectRoot, ".opencode", "skills")],
+      [(0, import_node_path4.join)(projectRoot, ".agents", "skills"), (0, import_node_path4.join)(projectRoot, ".opencode", "skills")],
       [
-        (0, import_node_path3.join)(home, ".agents", "skills"),
-        (0, import_node_path3.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path3.join)(home, ".config"), "opencode", "skills")
+        (0, import_node_path4.join)(home, ".agents", "skills"),
+        (0, import_node_path4.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path4.join)(home, ".config"), "opencode", "skills")
       ]
     ];
     const found = [/* @__PURE__ */ new Set(), /* @__PURE__ */ new Set()];
@@ -9311,7 +9636,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
       for (const root of roots)
         for (const skill of discoveredSkills) {
           try {
-            const file2 = await (0, import_promises3.lstat)(await (0, import_promises3.realpath)((0, import_node_path3.join)(root, skill, "SKILL.md")));
+            const file2 = await (0, import_promises4.lstat)(await (0, import_promises4.realpath)((0, import_node_path4.join)(root, skill, "SKILL.md")));
             if (file2.isFile()) found[index].add(skill);
           } catch (caught) {
             if (caught.code !== "ENOENT") throw caught;
@@ -9375,7 +9700,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     if (!listing.ok) return listing;
     if (!listing.value.specs.includes(id))
       throw serviceError("SPEC_UNAVAILABLE", "Spec is no longer listed.", 404);
-    const changeRoot = await namedDirectory((0, import_node_path3.join)(current.planningRoot, "specs"), id);
+    const changeRoot = await namedDirectory((0, import_node_path4.join)(current.planningRoot, "specs"), id);
     const read = await readDocument(
       { changeRoot },
       { artifactId: "specs", selector: "spec.md", label: id }
@@ -9475,11 +9800,11 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
   }
   async function setup(directory, expectedRoot, expectedPlanning) {
     validDirectory(directory);
-    const canonical = await (0, import_promises3.realpath)(directory);
+    const canonical = await (0, import_promises4.realpath)(directory);
     if (expectedRoot || expectedPlanning)
       throw serviceError("SETUP_REFUSED", "Setup requires an absent OpenSpec root.", 409);
     try {
-      await (0, import_promises3.lstat)((0, import_node_path3.join)(canonical, "openspec"));
+      await (0, import_promises4.lstat)((0, import_node_path4.join)(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
@@ -9492,7 +9817,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
         409
       );
     try {
-      await (0, import_promises3.lstat)((0, import_node_path3.join)(canonical, "openspec"));
+      await (0, import_promises4.lstat)((0, import_node_path4.join)(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
@@ -9545,16 +9870,16 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     const current = await scoped(directory, expectedRoot, expectedPlanning);
     let config = null;
     for (const candidate of ["config.yaml", "config.yml"]) {
-      const path = (0, import_node_path3.join)(current.planningRoot, candidate);
+      const path = (0, import_node_path4.join)(current.planningRoot, candidate);
       try {
-        await (0, import_promises3.lstat)(path);
+        await (0, import_promises4.lstat)(path);
       } catch (caught) {
         if (caught.code === "ENOENT") continue;
         throw caught;
       }
       try {
-        const canonical = await (0, import_promises3.realpath)(path);
-        if (!inside(canonical, current.planningRoot) || !(await (0, import_promises3.lstat)(canonical)).isFile())
+        const canonical = await (0, import_promises4.realpath)(path);
+        if (!inside2(canonical, current.planningRoot) || !(await (0, import_promises4.lstat)(canonical)).isFile())
           throw serviceError(
             "BAD_CONFIG_PATH",
             "Config must be a regular file inside the planning directory.",
@@ -9607,7 +9932,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, 
     documentFor,
     createChange,
     deleteChange,
+    archiveChange,
     archived,
+    pendingArchives,
     archivedDocuments,
     archivedDocument,
     metadata,
@@ -9673,6 +10000,24 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
   const boardTelemetry = createBoardTelemetry(options.dataDir);
   const mailbox = /* @__PURE__ */ new Map();
   const metadataWrites = /* @__PURE__ */ new Map();
+  let archiveRunning = false;
+  const archiveOnce = async (run) => {
+    if (archiveRunning)
+      return {
+        ok: false,
+        error: serviceError(
+          "ARCHIVE_BUSY",
+          "Another archive is running. Try again when it finishes.",
+          409
+        )
+      };
+    archiveRunning = true;
+    try {
+      return await run();
+    } finally {
+      archiveRunning = false;
+    }
+  };
   const now = options.now ?? Date.now;
   const expire = () => {
     for (const [key, entry] of mailbox) if (entry.expiresAt <= now()) mailbox.delete(key);
@@ -9734,16 +10079,16 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         return send(response, 200, { notified: true });
       }
       const directory = requiredString(body, "directory");
-      if (!(0, import_node_path4.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+      if (!(0, import_node_path5.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
         throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
-      const beforeMutation = () => {
-        if (Date.now() >= deadline)
+      const beforeMutation = (reserveMs = 0) => {
+        if (Date.now() >= deadline - reserveMs)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         mutationDispatched = true;
       };
       const checkedRunner = async (directory2, args, _remaining, runOptions) => {
         const optOutTelemetry = await boardTelemetry.optOut();
-        const remaining = deadline - Date.now();
+        const remaining = deadline - Date.now() - (args[0] === "archive" ? CLI_SHUTDOWN_RESERVE_MS : 0);
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (args[0] === "new" && args[1] === "change" || args[0] === "init" || args[0] === "update" && !args.includes("--dry-run") || args[0] === "config" && args[1] === "set")
           beforeMutation();
@@ -9759,7 +10104,8 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         checkedRunner,
         options.remove,
         beforeMutation,
-        metadataWrites
+        metadataWrites,
+        options.gitBinary
       );
       const expectedRoot = body.expectedRoot === void 0 ? void 0 : requiredString(body, "expectedRoot");
       const expectedPlanning = body.expectedPlanning === void 0 ? void 0 : requiredString(body, "expectedPlanning");
@@ -9836,7 +10182,8 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         planning(),
         path === "/project/config/document"
       ) : void 0;
-      const extraWork = bridgeWork ?? (path === "/archived" ? adapter.archived(directory, root(), expectedPlanning) : path === "/archived/documents" ? adapter.archivedDocuments(directory, change(), root(), expectedPlanning) : path === "/archived/document" ? adapter.archivedDocument(
+      const pendingWork = path === "/pending-archives" ? adapter.pendingArchives(directory, root(), body.changes, deadline, expectedPlanning) : void 0;
+      const extraWork = bridgeWork ?? pendingWork ?? (path === "/archived" ? adapter.archived(directory, root(), expectedPlanning) : path === "/archived/documents" ? adapter.archivedDocuments(directory, change(), root(), expectedPlanning) : path === "/archived/document" ? adapter.archivedDocument(
         directory,
         change(),
         requiredString(body, "artifactId"),
@@ -9889,6 +10236,18 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
           mutationDispatched = true;
         },
         expectedPlanning
+      ) : path === "/archive" ? archiveOnce(
+        () => adapter.archiveChange(
+          directory,
+          requiredString(body, "change"),
+          requiredString(body, "expectedRoot"),
+          requiredString(body, "expectedPlanning"),
+          validated((value) => {
+            if (value !== void 0 && typeof value !== "boolean")
+              throw new Error();
+            return value === true;
+          }, body.skipSpecs)
+        )
       ) : Promise.resolve({
         ok: false,
         error: serviceError("NOT_FOUND", "Route not found.", 404)

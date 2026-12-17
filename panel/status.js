@@ -2513,6 +2513,7 @@ ${GUEST_UI_LOOK_CSS}`;
     "openspec-onboard"
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
+  var bulkArchiveSkill = "openspec-bulk-archive-change";
   var discoveredSkills = [...workflowSkills, ...configSkills];
   var actionMenuSelectionTopic = "action-menu-selection";
   var documentKey = (artifactId, selector) => JSON.stringify([artifactId, selector]);
@@ -4287,6 +4288,11 @@ ${evidence.join("\n\n")}
 
 ${instruction}`;
   }
+  var bulkPrompt = `Archive all completed OpenSpec changes in this session's project/worktree.
+
+Use your skill tool to load and invoke the ${bulkArchiveSkill} skill. Before its selection step, run openspec list --json and openspec status --change "<name>" --json for each change, honouring declared stores and the selected CLI root. A change qualifies only when every applicable planning artefact is done or explicitly skipped and it has a positive task total with all tasks complete. When the skill asks which changes to archive, offer only qualifying changes and recommend all of them. Skip any selected change that does not qualify; never use an incomplete-work override or infer verification from task counts.
+
+Preserve the skill's spec-sync assessment, user choices and blockers. Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`;
   function archiveFailureReason(output) {
     let reason = output;
     try {
