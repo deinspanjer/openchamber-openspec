@@ -3010,6 +3010,21 @@ ${GUEST_UI_LOOK_CSS}`;
       changes
     };
   }
+  function decodePendingArchives(value) {
+    const input = record(value);
+    if (!Array.isArray(input.changes)) throw new Error("Invalid pending archives.");
+    const changes = input.changes.map((item) => {
+      const entry = decodeListingEntry(item);
+      const name = string(record(item).name);
+      if (name !== entry.id && !/^\d{4}-\d{2}-\d{2}-$/.test(name.slice(0, -entry.id.length)))
+        throw new Error("Invalid archive name.");
+      if (!name.endsWith(entry.id)) throw new Error("Invalid archive name.");
+      return { ...entry, name };
+    });
+    if (new Set(changes.map((item) => item.id)).size !== changes.length)
+      throw new Error("Duplicate change.");
+    return { root: string(input.root), planning: decodePlanning(input.planning), changes };
+  }
   function decodeMetadata(value) {
     const input = record(value);
     if (input.goal !== null && typeof input.goal !== "string") throw new Error("Invalid goal.");
@@ -3411,6 +3426,14 @@ ${GUEST_UI_LOOK_CSS}`;
         if (value.root !== scope.root || value.planning !== scope.planning)
           throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
         return value;
+      },
+      pendingArchives: async (scope, changes) => {
+        const value = decode(
+          await request("/pending-archives", { ...scoped(scope), changes }),
+          decodePendingArchives
+        );
+        checkScope(scope, value);
+        return value.changes;
       },
       archivedDocuments: async (scope, change) => decode(await request("/archived/documents", { ...scoped(scope), change }), decodeDocuments),
       archivedDocument: async (scope, change, artifactId, selector) => {
@@ -4790,7 +4813,8 @@ ${GUEST_UI_LOOK_CSS}`;
         runtime: "host",
         permissions: {
           exec: [
-            "openspec"
+            "openspec",
+            "git"
           ]
         }
       }
