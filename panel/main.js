@@ -2945,6 +2945,7 @@ ${GUEST_UI_LOOK_CSS}`;
     "openspec-onboard"
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
+  var bulkArchiveSkill = "openspec-bulk-archive-change";
   var discoveredSkills = [...workflowSkills, ...configSkills];
   var actionMenuSelectionTopic = "action-menu-selection";
   var coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"];
@@ -10544,13 +10545,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // src/panel/archive-prompt.ts
-  var archiveAllPrompt = `Archive all completed OpenSpec changes in this session's project/worktree.
+  var sequentialPrompt = `Archive all completed OpenSpec changes in this session's project/worktree.
 
 Run openspec list --json for a fresh active-change listing and resolve its OpenSpec planning context, honouring declared stores and the selected CLI root. Inspect each change with openspec status --change "<name>" --json and current CLI-reported task counts. Only changes with every applicable planning artefact done or explicitly skipped, a positive task total, and all tasks complete qualify. Skip unfinished, zero-task, unavailable or unreadable changes. Never use an incomplete-work warning override or infer successful verification from a Complete card or task counts.
 
 Use your skill tool to load and invoke the openspec-archive-change skill for each qualifying named change sequentially. Recheck completion before each archive and assess spec sync against the current main specs after any preceding archive. Preserve the skill's prerequisites, sync assessment, user choices and blockers; ask its required questions rather than treating this bulk request as permission to bypass them. Do not implement unfinished work or automatically resolve blockers.
 
 Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`;
+  var bulkPrompt = `Archive all completed OpenSpec changes in this session's project/worktree.
+
+Use your skill tool to load and invoke the ${bulkArchiveSkill} skill. Before its selection step, run openspec list --json and openspec status --change "<name>" --json for each change, honouring declared stores and the selected CLI root. A change qualifies only when every applicable planning artefact is done or explicitly skipped and it has a positive task total with all tasks complete. When the skill asks which changes to archive, offer only qualifying changes and recommend all of them. Skip any selected change that does not qualify; never use an incomplete-work override or infer verification from task counts.
+
+Preserve the skill's spec-sync assessment, user choices and blockers. Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`;
+  function archiveAllPrompt(installedSkills) {
+    return installedSkills?.includes(bulkArchiveSkill) ? bulkPrompt : sequentialPrompt;
+  }
 
   // src/panel/prompts.ts
   var projectContext = `Start with a fresh openspec list --json in this session's project context. Stop if the root is missing or unresolved; preserve any CLI-resolved store scope on subsequent commands. Read the effective config and agent guidance. Use config.yaml, or config.yml only when the primary is absent. Resolve paths from the running session, not another checkout.`;
@@ -11855,6 +11864,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let archiveRead = 0;
     let skills = null;
     let skillsError = null;
+    let archiveSkills = null;
     let skillsRead = 0;
     let planningRoot = "";
     let projectOpen = false;
@@ -11917,6 +11927,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       skills = null;
       skillsRead++;
       skillsError = null;
+      archiveSkills = null;
       planningRoot = "";
       projectOpen = false;
       projectSelection++;
@@ -12130,11 +12141,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     async function readSkills(captured, originatingEpoch) {
       const operation = ++skillsRead;
+      archiveSkills = null;
       try {
         const result = await client.skills(captured);
         if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
         skills = result;
         skillsError = null;
+        archiveSkills = result.skills;
       } catch (caught) {
         if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
         skills = null;
@@ -12641,7 +12654,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           title: "Archive completed OpenSpec changes",
           url: "https://openspec.dev/docs/quickstart",
           navigation: "preserve",
-          text: archiveAllPrompt
+          text: archiveAllPrompt(archiveSkills)
         });
         if (!current()) return;
         if (result.sessionId && result.sent === "sent") {
