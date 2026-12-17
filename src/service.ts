@@ -1,7 +1,8 @@
 import { createOpenSpecService } from "./service/http.js";
-import { createServiceHost, type JsonValue } from "@openchamber/sdk";
+import { createServiceHost, OPENCHAMBER_SERVICE_DATA_DIR, type JsonValue } from "@openchamber/sdk";
 
 export { createOpenSpecService } from "./service/http.js";
+export { createBoardTelemetry } from "./service/board-telemetry.js";
 export { runOpenSpec, resolveOpenSpecLaunch, resolveWindowsCommand } from "./service/cli.js";
 
 export function createHostedService(env: NodeJS.ProcessEnv = process.env) {
@@ -9,6 +10,7 @@ export function createHostedService(env: NodeJS.ProcessEnv = process.env) {
   if (!token) throw new Error("OpenChamber service token is required.");
   const host = createServiceHost({ env });
   return createOpenSpecService(token, undefined, {
+    dataDir: env[OPENCHAMBER_SERVICE_DATA_DIR] || undefined,
     notify: async (topic, data) => {
       await host.emit(topic, data as JsonValue);
     },

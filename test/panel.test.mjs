@@ -110,6 +110,7 @@ function hostHtml(status = false) {
     let brokenRoot = false;
     let setupUnknown = false;
     let telemetry = true;
+    let boardTelemetry = true;
     let telemetryFailure = false;
     let notificationFailure = false;
     window.__notificationFailure = value => { notificationFailure = value; };
@@ -655,6 +656,11 @@ function hostHtml(status = false) {
           noRoot = false; skillsLocation = "project"; skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-sync-specs", "openspec-archive-change"];
           if (setupUnknown) send({ error: { code: "MUTATION_UNKNOWN", message: "Setup unknown", outcome: "unknown" } }, 503);
            else send({ root: body.expectedRoot ?? body.directory });
+          return;
+        }
+        if (path === "/settings/board-telemetry") {
+          if (typeof body.enabled === "boolean") boardTelemetry = body.enabled;
+          send({ enabled: boardTelemetry });
           return;
         }
         if (path === "/settings/telemetry") {
@@ -20572,6 +20578,36 @@ test("session icons use scoped item identity, urgency and latest-session ties wi
   });
 });
 
+test("settings board-only telemetry switch writes the service setting, not the global one", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    const board = panel.locator(
+      `button[role="switch"][aria-label="Skip telemetry for the board's own CLI calls"]:not(:disabled)`,
+    );
+    await board.waitFor();
+    assert.equal(await board.isChecked(), true);
+    await board.click();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "/settings/board-telemetry" && r.body.enabled === false),
+    );
+    await board.waitFor();
+    assert.equal(await board.isChecked(), false);
+    assert.equal(
+      await page.evaluate(
+        () =>
+          __requests.filter(
+            (r) => r.path === "/settings/telemetry" && typeof r.body.enabled === "boolean",
+          ).length,
+      ),
+      0,
+    );
+  });
+});
+
 test("settings retain tooltip preference, revert failed telemetry and display commands without mutations", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -22114,9 +22150,13 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
             openSpecHeading:
               openSpec.children[1].getBoundingClientRect().top -
               openSpec.firstElementChild.getBoundingClientRect().bottom,
+            // The board-only telemetry switch sits between the global switch and workflows.
+            switches:
+              openSpec.children[2].getBoundingClientRect().top -
+              openSpec.children[1].getBoundingClientRect().bottom,
             workflows:
               workflows.getBoundingClientRect().top -
-              openSpec.children[1].getBoundingClientRect().bottom,
+              workflows.previousElementSibling.getBoundingClientRect().bottom,
             pickerGap: parseFloat(
               getComputedStyle(workflows.querySelector(".workflow-picker")).gap,
             ),
@@ -22132,6 +22172,7 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
           spacing.sections,
           spacing.extensionHeading,
           spacing.openSpecHeading,
+          spacing.switches,
           spacing.workflows,
         ]) {
           assert.ok(Math.abs(gap - 16) < 0.01);

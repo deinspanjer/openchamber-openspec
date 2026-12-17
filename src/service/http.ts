@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { rm } from "node:fs/promises";
 import { isAbsolute } from "node:path";
+import { createBoardTelemetry } from "./board-telemetry.js";
 import { createOpenSpecAdapter } from "./openspec.js";
 import {
   actionMenuSelectionTopic,
@@ -80,8 +81,11 @@ export function createOpenSpecService(
     remove?: typeof rm;
     notify?: (topic: string, data: Json) => Promise<void>;
     now?: () => number;
+    /** The service's own data folder, where the board-only telemetry opt-out is kept. */
+    dataDir?: string;
   } = {},
 ) {
+  const boardTelemetry = createBoardTelemetry(options.dataDir);
   const mailbox = new Map<string, { request: BoardRequest; expiresAt: number }>();
   const metadataWrites = new Map<string, Promise<void>>();
   const now = options.now ?? Date.now;
@@ -154,6 +158,9 @@ export function createOpenSpecService(
         mutationDispatched = true;
       };
       const checkedRunner: CommandRunner = async (directory, args, _remaining, runOptions) => {
+        // Read the opt-out first: it can wait for a pending settings write, and the budget and the
+        // mutation's dispatch must count from after that wait.
+        const optOutTelemetry = await boardTelemetry.optOut();
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (
@@ -163,7 +170,10 @@ export function createOpenSpecService(
           (args[0] === "config" && args[1] === "set")
         )
           beforeMutation();
-        const result = await runner(directory, args, remaining, runOptions);
+        const result = await runner(directory, args, remaining, {
+          ...runOptions,
+          ...(optOutTelemetry ? { optOutTelemetry } : {}),
+        });
         if (Date.now() >= deadline)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         return result;
@@ -187,6 +197,14 @@ export function createOpenSpecService(
         const notification = validated(decodeSettingsNotification, body);
         await notify("settings-changed", notification, "NOTIFICATION_FAILED");
         return { ok: true, value: { notified: true } };
+      };
+      const boardTelemetrySetting = async (): Promise<CliResult> => {
+        if (body.enabled === undefined)
+          return { ok: true, value: { enabled: await boardTelemetry.optOut() } };
+        if (typeof body.enabled !== "boolean")
+          throw serviceError("BAD_REQUEST", "Board telemetry enabled must be boolean.");
+        beforeMutation();
+        return { ok: true, value: { enabled: await boardTelemetry.setOptOut(body.enabled) } };
       };
       const boardRequest = async (): Promise<CliResult> => {
         const scope = validated(decodeBoardScope, { ...body, root: root(), planning: planning() });
@@ -250,14 +268,16 @@ export function createOpenSpecService(
                 ? boardRequest()
                 : path === "/settings/notify"
                   ? settingsNotify()
-                  : path === "/project/config" || path === "/project/config/document"
-                    ? adapter.projectConfig(
-                        directory,
-                        root(),
-                        planning(),
-                        path === "/project/config/document",
-                      )
-                    : undefined;
+                  : path === "/settings/board-telemetry"
+                    ? boardTelemetrySetting()
+                    : path === "/project/config" || path === "/project/config/document"
+                      ? adapter.projectConfig(
+                          directory,
+                          root(),
+                          planning(),
+                          path === "/project/config/document",
+                        )
+                      : undefined;
       const extraWork =
         bridgeWork ??
         (path === "/archived"
