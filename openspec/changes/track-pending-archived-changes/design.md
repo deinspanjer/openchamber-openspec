@@ -69,9 +69,9 @@ its element, focus and layout. The lookup's result is applied before the active 
 so a failed summary read cannot keep a landed archive. Each lookup batch stands alone: a failed one
 keeps its archived rows already shown as stale and reports the failure in a toast, while other
 batches and the active rows still read. When no row remains after a failed lookup, the section shows
-`Tracking unavailable` rather than `Nothing tracked`. Rows render only after the summaries settle,
-so mixed active and archived rows reveal together. A cached row restored for an active change drops
-any archived flag.
+`Tracking unavailable` rather than `Nothing tracked`. The lookup result joins the shared rows only
+when the summaries settle or fail, so a session snapshot cannot reveal an archived row before the
+active rows. A cached archived row is never restored for an active change of the same name.
 
 ### Archived row
 

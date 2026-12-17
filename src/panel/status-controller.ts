@@ -567,9 +567,6 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           );
         }
       }
-      // Apply the archive result before the summaries, so their failure cannot keep a landed
-      // archive. Rendering waits for the summaries, so mixed rows still reveal together.
-      rows = [...rows.filter((row) => !row.archived && active.has(row.id)), ...archivedRows];
       const entries = next.changes.filter(({ id }) => selected.includes(id));
       if (entries.length) {
         const [summaries, profile] = await Promise.allSettled([
@@ -586,20 +583,15 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           const scopeLost =
             failure instanceof ServiceRequestError &&
             ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
-          if (!rows.some((row) => !row.archived) && restored && !scopeLost)
-            rows = [
-              // Names are active changes, so a cached archived flag no longer applies.
-              ...restored
-                .filter((row) => names.includes(row.id))
-                .map(({ id, completedTasks, totalTasks }) => ({
-                  id,
-                  completedTasks,
-                  totalTasks,
-                  live: false,
-                  unavailable: true,
-                })),
-              ...archivedRows,
-            ];
+          // Apply the archive result even so, so a failed summary read cannot keep a landed
+          // archive. Session snapshots render the shared rows, so this waits until here.
+          rows = rows.filter((row) => !row.archived && active.has(row.id));
+          if (!rows.length && restored && !scopeLost)
+            rows = restored
+              // A cached archive is a different change from an active one of the same name.
+              .filter((row) => names.includes(row.id) && !row.archived)
+              .map((row) => ({ ...row, live: false, unavailable: true }));
+          rows = [...rows, ...archivedRows];
           throw failure;
         }
         skills = profile.status === "fulfilled" ? profile.value : null;

@@ -11036,6 +11036,14 @@ test(
           __completed.includes("/pending-archives") &&
           __requests.some(({ path }) => path === "/project/skills"),
       );
+      // An activity-only snapshot renders the section, but must not reveal the archive alone.
+      await linkChanges(page, ["first-change", "second-change"]);
+      await section
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
       assert.equal(await section.locator("article").count(), 0);
       await page.evaluate(() => __releaseSkillsReads());
       await section
@@ -11048,7 +11056,7 @@ test(
 );
 
 test(
-  "status restores an active change's cached counts without a stale archived flag",
+  "status never restores a cached archive's counts for an active change of the same name",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -11072,13 +11080,9 @@ test(
         __releaseReady();
       });
       await linkChanges(page, ["first-change"]);
-      const row = page.frameLocator("#status").locator('article[data-change="first-change"]');
-      await row.getByRole("progressbar", { name: "Last known: 2 of 2 tasks complete" }).waitFor();
-      assert.equal(await row.getAttribute("data-archived"), "false");
-      assert.equal(
-        await row.getByText("Archived · not landed", { exact: true }).isVisible(),
-        false,
-      );
+      const section = page.frameLocator("#status");
+      await section.getByText("Tracking unavailable", { exact: true }).waitFor();
+      assert.equal(await section.locator('article[data-change="first-change"]').count(), 0);
     });
   },
 );
