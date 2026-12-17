@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { archiveLookup, deriveChange, pendingArchivesById } from "../build/model.mjs";
+import { archiveLookup, deriveChange, onePerFolder, pendingArchivesById } from "../build/model.mjs";
 
 test("stage derivation keeps empty task sets ready and includes skipped custom dependencies", () => {
   const base = {
@@ -74,4 +74,17 @@ test("archive lookup checks every valid link missing from the listing, in order"
   );
   const many = Array.from({ length: 40 }, (_, index) => `change-${index}`);
   assert.deepEqual(archiveLookup(many, new Set()), many);
+});
+
+test("one folder claimed by two lookups keeps OpenSpec's dated reading", () => {
+  const exact = {
+    id: "2026-12-17-release",
+    name: "2026-12-17-release",
+    completedTasks: 1,
+    totalTasks: 1,
+  };
+  const dated = { id: "release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 };
+  const other = { id: "other", name: "2026-12-16-other", completedTasks: 0, totalTasks: 1 };
+  assert.deepEqual(onePerFolder([exact, other, dated]), [other, dated]);
+  assert.deepEqual(onePerFolder([dated, exact]), [dated]);
 });

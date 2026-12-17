@@ -104,6 +104,20 @@ export type TrackedRow = {
 export const MAX_ARCHIVE_LOOKUP = 32;
 
 /**
+ * Keeps one pending archive per folder, in order. OpenSpec dates every archive, so when separate
+ * lookups claim one folder under its stripped name and under its exact name, the stripped name wins.
+ */
+export function onePerFolder(archives: PendingArchive[]): PendingArchive[] {
+  const byFolder = new Map<string, PendingArchive>();
+  for (const archive of archives) {
+    const prior = byFolder.get(archive.name);
+    if (!prior || (prior.id === prior.name && archive.id !== archive.name))
+      byFolder.set(archive.name, archive);
+  }
+  return archives.filter((archive) => byFolder.get(archive.name) === archive);
+}
+
+/**
  * Chooses which linked changes need a pending-archive lookup: every valid change name missing from
  * the active listing, in link order. Callers request them in batches of `MAX_ARCHIVE_LOOKUP`.
  */
