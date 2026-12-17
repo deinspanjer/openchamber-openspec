@@ -34,6 +34,556 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
+// node_modules/isexe/windows.js
+var require_windows = __commonJS({
+  "node_modules/isexe/windows.js"(exports2, module2) {
+    module2.exports = isexe;
+    isexe.sync = sync;
+    var fs = require("fs");
+    function checkPathExt(path, options) {
+      var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
+      if (!pathext) {
+        return true;
+      }
+      pathext = pathext.split(";");
+      if (pathext.indexOf("") !== -1) {
+        return true;
+      }
+      for (var i = 0; i < pathext.length; i++) {
+        var p = pathext[i].toLowerCase();
+        if (p && path.substr(-p.length).toLowerCase() === p) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function checkStat(stat2, path, options) {
+      if (!stat2.isSymbolicLink() && !stat2.isFile()) {
+        return false;
+      }
+      return checkPathExt(path, options);
+    }
+    function isexe(path, options, cb) {
+      fs.stat(path, function(er, stat2) {
+        cb(er, er ? false : checkStat(stat2, path, options));
+      });
+    }
+    function sync(path, options) {
+      return checkStat(fs.statSync(path), path, options);
+    }
+  }
+});
+
+// node_modules/isexe/mode.js
+var require_mode = __commonJS({
+  "node_modules/isexe/mode.js"(exports2, module2) {
+    module2.exports = isexe;
+    isexe.sync = sync;
+    var fs = require("fs");
+    function isexe(path, options, cb) {
+      fs.stat(path, function(er, stat2) {
+        cb(er, er ? false : checkStat(stat2, options));
+      });
+    }
+    function sync(path, options) {
+      return checkStat(fs.statSync(path), options);
+    }
+    function checkStat(stat2, options) {
+      return stat2.isFile() && checkMode(stat2, options);
+    }
+    function checkMode(stat2, options) {
+      var mod = stat2.mode;
+      var uid = stat2.uid;
+      var gid = stat2.gid;
+      var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
+      var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
+      var u = parseInt("100", 8);
+      var g = parseInt("010", 8);
+      var o = parseInt("001", 8);
+      var ug = u | g;
+      var ret = mod & o || mod & g && gid === myGid || mod & u && uid === myUid || mod & ug && myUid === 0;
+      return ret;
+    }
+  }
+});
+
+// node_modules/isexe/index.js
+var require_isexe = __commonJS({
+  "node_modules/isexe/index.js"(exports2, module2) {
+    var fs = require("fs");
+    var core;
+    if (process.platform === "win32" || global.TESTING_WINDOWS) {
+      core = require_windows();
+    } else {
+      core = require_mode();
+    }
+    module2.exports = isexe;
+    isexe.sync = sync;
+    function isexe(path, options, cb) {
+      if (typeof options === "function") {
+        cb = options;
+        options = {};
+      }
+      if (!cb) {
+        if (typeof Promise !== "function") {
+          throw new TypeError("callback not provided");
+        }
+        return new Promise(function(resolve3, reject) {
+          isexe(path, options || {}, function(er, is) {
+            if (er) {
+              reject(er);
+            } else {
+              resolve3(is);
+            }
+          });
+        });
+      }
+      core(path, options || {}, function(er, is) {
+        if (er) {
+          if (er.code === "EACCES" || options && options.ignoreErrors) {
+            er = null;
+            is = false;
+          }
+        }
+        cb(er, is);
+      });
+    }
+    function sync(path, options) {
+      try {
+        return core.sync(path, options || {});
+      } catch (er) {
+        if (options && options.ignoreErrors || er.code === "EACCES") {
+          return false;
+        } else {
+          throw er;
+        }
+      }
+    }
+  }
+});
+
+// node_modules/which/which.js
+var require_which = __commonJS({
+  "node_modules/which/which.js"(exports2, module2) {
+    var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
+    var path = require("path");
+    var COLON = isWindows ? ";" : ":";
+    var isexe = require_isexe();
+    var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
+    var getPathInfo = (cmd, opt) => {
+      const colon = opt.colon || COLON;
+      const pathEnv = cmd.match(/\//) || isWindows && cmd.match(/\\/) ? [""] : [
+        // windows always checks the cwd first
+        ...isWindows ? [process.cwd()] : [],
+        ...(opt.path || process.env.PATH || /* istanbul ignore next: very unusual */
+        "").split(colon)
+      ];
+      const pathExtExe = isWindows ? opt.pathExt || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM" : "";
+      const pathExt = isWindows ? pathExtExe.split(colon) : [""];
+      if (isWindows) {
+        if (cmd.indexOf(".") !== -1 && pathExt[0] !== "")
+          pathExt.unshift("");
+      }
+      return {
+        pathEnv,
+        pathExt,
+        pathExtExe
+      };
+    };
+    var which = (cmd, opt, cb) => {
+      if (typeof opt === "function") {
+        cb = opt;
+        opt = {};
+      }
+      if (!opt)
+        opt = {};
+      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
+      const found = [];
+      const step = (i) => new Promise((resolve3, reject) => {
+        if (i === pathEnv.length)
+          return opt.all && found.length ? resolve3(found) : reject(getNotFoundError(cmd));
+        const ppRaw = pathEnv[i];
+        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
+        const pCmd = path.join(pathPart, cmd);
+        const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
+        resolve3(subStep(p, i, 0));
+      });
+      const subStep = (p, i, ii) => new Promise((resolve3, reject) => {
+        if (ii === pathExt.length)
+          return resolve3(step(i + 1));
+        const ext = pathExt[ii];
+        isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
+          if (!er && is) {
+            if (opt.all)
+              found.push(p + ext);
+            else
+              return resolve3(p + ext);
+          }
+          return resolve3(subStep(p, i, ii + 1));
+        });
+      });
+      return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
+    };
+    var whichSync = (cmd, opt) => {
+      opt = opt || {};
+      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
+      const found = [];
+      for (let i = 0; i < pathEnv.length; i++) {
+        const ppRaw = pathEnv[i];
+        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
+        const pCmd = path.join(pathPart, cmd);
+        const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
+        for (let j = 0; j < pathExt.length; j++) {
+          const cur = p + pathExt[j];
+          try {
+            const is = isexe.sync(cur, { pathExt: pathExtExe });
+            if (is) {
+              if (opt.all)
+                found.push(cur);
+              else
+                return cur;
+            }
+          } catch (ex) {
+          }
+        }
+      }
+      if (opt.all && found.length)
+        return found;
+      if (opt.nothrow)
+        return null;
+      throw getNotFoundError(cmd);
+    };
+    module2.exports = which;
+    which.sync = whichSync;
+  }
+});
+
+// node_modules/path-key/index.js
+var require_path_key = __commonJS({
+  "node_modules/path-key/index.js"(exports2, module2) {
+    "use strict";
+    var pathKey = (options = {}) => {
+      const environment = options.env || process.env;
+      const platform = options.platform || process.platform;
+      if (platform !== "win32") {
+        return "PATH";
+      }
+      return Object.keys(environment).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
+    };
+    module2.exports = pathKey;
+    module2.exports.default = pathKey;
+  }
+});
+
+// node_modules/cross-spawn/lib/util/resolveCommand.js
+var require_resolveCommand = __commonJS({
+  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports2, module2) {
+    "use strict";
+    var path = require("path");
+    var which = require_which();
+    var getPathKey = require_path_key();
+    function resolveCommandAttempt(parsed, withoutPathExt) {
+      const env = parsed.options.env || process.env;
+      const cwd = process.cwd();
+      const hasCustomCwd = parsed.options.cwd != null;
+      const shouldSwitchCwd = hasCustomCwd && process.chdir !== void 0 && !process.chdir.disabled;
+      if (shouldSwitchCwd) {
+        try {
+          process.chdir(parsed.options.cwd);
+        } catch (err) {
+        }
+      }
+      let resolved;
+      try {
+        resolved = which.sync(parsed.command, {
+          path: env[getPathKey({ env })],
+          pathExt: withoutPathExt ? path.delimiter : void 0
+        });
+      } catch (e) {
+      } finally {
+        if (shouldSwitchCwd) {
+          process.chdir(cwd);
+        }
+      }
+      if (resolved) {
+        resolved = path.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+      }
+      return resolved;
+    }
+    function resolveCommand(parsed) {
+      return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
+    }
+    module2.exports = resolveCommand;
+  }
+});
+
+// node_modules/cross-spawn/lib/util/escape.js
+var require_escape = __commonJS({
+  "node_modules/cross-spawn/lib/util/escape.js"(exports2, module2) {
+    "use strict";
+    var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
+    var lineBreakRegExp = /[\r\n]/;
+    function assertNoLineBreaks(arg) {
+      if (lineBreakRegExp.test(arg)) {
+        throw new TypeError("The command and its arguments cannot contain line breaks when executed through cmd.exe");
+      }
+    }
+    function escapePercent(arg) {
+      return arg.replace(/%/g, "%%cd:~,%");
+    }
+    function quoteArgument(arg, escapedQuote) {
+      let quoted = '"';
+      let backslashes = 0;
+      for (const char of arg) {
+        if (char === "\\") {
+          backslashes += 1;
+          continue;
+        }
+        if (char === '"') {
+          quoted += "\\".repeat(backslashes * 2) + escapedQuote;
+        } else {
+          quoted += "\\".repeat(backslashes) + char;
+        }
+        backslashes = 0;
+      }
+      return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+    }
+    function escapeCommand(arg) {
+      assertNoLineBreaks(arg);
+      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
+      return arg;
+    }
+    function escapeArgument(arg) {
+      arg = `${arg}`;
+      assertNoLineBreaks(arg);
+      arg = quoteArgument(arg, '\\"');
+      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
+      return arg;
+    }
+    function escapeBatchCommand(arg) {
+      assertNoLineBreaks(arg);
+      return `"${escapePercent(arg)}"`;
+    }
+    function escapeBatchArgument(arg) {
+      arg = `${arg}`;
+      assertNoLineBreaks(arg);
+      return escapePercent(quoteArgument(arg, '""'));
+    }
+    module2.exports.command = escapeCommand;
+    module2.exports.argument = escapeArgument;
+    module2.exports.batchCommand = escapeBatchCommand;
+    module2.exports.batchArgument = escapeBatchArgument;
+  }
+});
+
+// node_modules/shebang-regex/index.js
+var require_shebang_regex = __commonJS({
+  "node_modules/shebang-regex/index.js"(exports2, module2) {
+    "use strict";
+    module2.exports = /^#!(.*)/;
+  }
+});
+
+// node_modules/shebang-command/index.js
+var require_shebang_command = __commonJS({
+  "node_modules/shebang-command/index.js"(exports2, module2) {
+    "use strict";
+    var shebangRegex = require_shebang_regex();
+    module2.exports = (string2 = "") => {
+      const match = string2.match(shebangRegex);
+      if (!match) {
+        return null;
+      }
+      const [path, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path.split("/").pop();
+      if (binary === "env") {
+        return argument;
+      }
+      return argument ? `${binary} ${argument}` : binary;
+    };
+  }
+});
+
+// node_modules/cross-spawn/lib/util/readShebang.js
+var require_readShebang = __commonJS({
+  "node_modules/cross-spawn/lib/util/readShebang.js"(exports2, module2) {
+    "use strict";
+    var fs = require("fs");
+    var shebangCommand = require_shebang_command();
+    function readShebang(command) {
+      const size = 150;
+      const buffer = Buffer.alloc(size);
+      let fd;
+      try {
+        fd = fs.openSync(command, "r");
+        fs.readSync(fd, buffer, 0, size, 0);
+      } catch (e) {
+      } finally {
+        if (fd !== void 0) {
+          try {
+            fs.closeSync(fd);
+          } catch (e) {
+          }
+        }
+      }
+      return shebangCommand(buffer.toString());
+    }
+    module2.exports = readShebang;
+  }
+});
+
+// node_modules/cross-spawn/lib/parse.js
+var require_parse = __commonJS({
+  "node_modules/cross-spawn/lib/parse.js"(exports2, module2) {
+    "use strict";
+    var path = require("path");
+    var resolveCommand = require_resolveCommand();
+    var escape = require_escape();
+    var readShebang = require_readShebang();
+    var isWin = process.platform === "win32";
+    var isExecutableRegExp = /\.(?:com|exe)$/i;
+    var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
+    var trailingDotsAndSpacesRegExp = /[. ]+$/;
+    function detectShebang(parsed) {
+      parsed.file = resolveCommand(parsed);
+      const shebang = parsed.file && readShebang(parsed.file);
+      if (shebang) {
+        parsed.args.unshift(parsed.file);
+        parsed.command = shebang;
+        return resolveCommand(parsed);
+      }
+      return parsed.file;
+    }
+    function isBatchFile(parsed, commandFile) {
+      if (commandFile) {
+        return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
+      }
+      const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
+      const file2 = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
+      return isBatchFileRegExp.test(file2 || command);
+    }
+    function parseNonShell(parsed) {
+      if (!isWin) {
+        return parsed;
+      }
+      const commandFile = detectShebang(parsed);
+      const needsShell = !isExecutableRegExp.test(commandFile);
+      if (parsed.options.forceShell || needsShell) {
+        parsed.command = path.normalize(parsed.command);
+        if (isBatchFile(parsed, commandFile)) {
+          parsed.command = escape.batchCommand(parsed.command);
+          parsed.args = parsed.args.map((arg) => escape.batchArgument(arg));
+        } else {
+          parsed.command = escape.command(parsed.command);
+          parsed.args = parsed.args.map((arg) => escape.argument(arg));
+        }
+        const shellCommand = [parsed.command].concat(parsed.args).join(" ");
+        parsed.args = ["/d", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
+        parsed.command = process.env.comspec || "cmd.exe";
+        parsed.options.windowsVerbatimArguments = true;
+      }
+      return parsed;
+    }
+    function parse(command, args, options) {
+      if (args && !Array.isArray(args)) {
+        options = args;
+        args = null;
+      }
+      args = args ? args.slice(0) : [];
+      options = Object.assign({}, options);
+      const parsed = {
+        command,
+        args,
+        options,
+        file: void 0,
+        original: {
+          command,
+          args
+        }
+      };
+      return options.shell ? parsed : parseNonShell(parsed);
+    }
+    module2.exports = parse;
+  }
+});
+
+// node_modules/cross-spawn/lib/enoent.js
+var require_enoent = __commonJS({
+  "node_modules/cross-spawn/lib/enoent.js"(exports2, module2) {
+    "use strict";
+    var isWin = process.platform === "win32";
+    function notFoundError(original, syscall) {
+      return Object.assign(new Error(`${syscall} ${original.command} ENOENT`), {
+        code: "ENOENT",
+        errno: "ENOENT",
+        syscall: `${syscall} ${original.command}`,
+        path: original.command,
+        spawnargs: original.args
+      });
+    }
+    function hookChildProcess(cp, parsed) {
+      if (!isWin) {
+        return;
+      }
+      const originalEmit = cp.emit;
+      cp.emit = function(name, arg1) {
+        if (name === "exit") {
+          const err = verifyENOENT(arg1, parsed);
+          if (err) {
+            return originalEmit.call(cp, "error", err);
+          }
+        }
+        return originalEmit.apply(cp, arguments);
+      };
+    }
+    function verifyENOENT(status, parsed) {
+      if (isWin && status === 1 && !parsed.file) {
+        return notFoundError(parsed.original, "spawn");
+      }
+      return null;
+    }
+    function verifyENOENTSync(status, parsed) {
+      if (isWin && status === 1 && !parsed.file) {
+        return notFoundError(parsed.original, "spawnSync");
+      }
+      return null;
+    }
+    module2.exports = {
+      hookChildProcess,
+      verifyENOENT,
+      verifyENOENTSync,
+      notFoundError
+    };
+  }
+});
+
+// node_modules/cross-spawn/index.js
+var require_cross_spawn = __commonJS({
+  "node_modules/cross-spawn/index.js"(exports2, module2) {
+    "use strict";
+    var cp = require("child_process");
+    var parse = require_parse();
+    var enoent = require_enoent();
+    function spawn2(command, args, options) {
+      const parsed = parse(command, args, options);
+      const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
+      enoent.hookChildProcess(spawned, parsed);
+      return spawned;
+    }
+    function spawnSync(command, args, options) {
+      const parsed = parse(command, args, options);
+      const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
+      result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
+      return result;
+    }
+    module2.exports = spawn2;
+    module2.exports.spawn = spawn2;
+    module2.exports.sync = spawnSync;
+    module2.exports._parse = parse;
+    module2.exports._enoent = enoent;
+  }
+});
+
 // node_modules/yaml/dist/nodes/identity.js
 var require_identity = __commonJS({
   "node_modules/yaml/dist/nodes/identity.js"(exports2) {
@@ -7336,559 +7886,10 @@ var require_dist = __commonJS({
   }
 });
 
-// node_modules/isexe/windows.js
-var require_windows = __commonJS({
-  "node_modules/isexe/windows.js"(exports2, module2) {
-    module2.exports = isexe;
-    isexe.sync = sync;
-    var fs = require("fs");
-    function checkPathExt(path, options) {
-      var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
-      if (!pathext) {
-        return true;
-      }
-      pathext = pathext.split(";");
-      if (pathext.indexOf("") !== -1) {
-        return true;
-      }
-      for (var i = 0; i < pathext.length; i++) {
-        var p = pathext[i].toLowerCase();
-        if (p && path.substr(-p.length).toLowerCase() === p) {
-          return true;
-        }
-      }
-      return false;
-    }
-    function checkStat(stat2, path, options) {
-      if (!stat2.isSymbolicLink() && !stat2.isFile()) {
-        return false;
-      }
-      return checkPathExt(path, options);
-    }
-    function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat2) {
-        cb(er, er ? false : checkStat(stat2, path, options));
-      });
-    }
-    function sync(path, options) {
-      return checkStat(fs.statSync(path), path, options);
-    }
-  }
-});
-
-// node_modules/isexe/mode.js
-var require_mode = __commonJS({
-  "node_modules/isexe/mode.js"(exports2, module2) {
-    module2.exports = isexe;
-    isexe.sync = sync;
-    var fs = require("fs");
-    function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat2) {
-        cb(er, er ? false : checkStat(stat2, options));
-      });
-    }
-    function sync(path, options) {
-      return checkStat(fs.statSync(path), options);
-    }
-    function checkStat(stat2, options) {
-      return stat2.isFile() && checkMode(stat2, options);
-    }
-    function checkMode(stat2, options) {
-      var mod = stat2.mode;
-      var uid = stat2.uid;
-      var gid = stat2.gid;
-      var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
-      var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
-      var u = parseInt("100", 8);
-      var g = parseInt("010", 8);
-      var o = parseInt("001", 8);
-      var ug = u | g;
-      var ret = mod & o || mod & g && gid === myGid || mod & u && uid === myUid || mod & ug && myUid === 0;
-      return ret;
-    }
-  }
-});
-
-// node_modules/isexe/index.js
-var require_isexe = __commonJS({
-  "node_modules/isexe/index.js"(exports2, module2) {
-    var fs = require("fs");
-    var core;
-    if (process.platform === "win32" || global.TESTING_WINDOWS) {
-      core = require_windows();
-    } else {
-      core = require_mode();
-    }
-    module2.exports = isexe;
-    isexe.sync = sync;
-    function isexe(path, options, cb) {
-      if (typeof options === "function") {
-        cb = options;
-        options = {};
-      }
-      if (!cb) {
-        if (typeof Promise !== "function") {
-          throw new TypeError("callback not provided");
-        }
-        return new Promise(function(resolve3, reject) {
-          isexe(path, options || {}, function(er, is) {
-            if (er) {
-              reject(er);
-            } else {
-              resolve3(is);
-            }
-          });
-        });
-      }
-      core(path, options || {}, function(er, is) {
-        if (er) {
-          if (er.code === "EACCES" || options && options.ignoreErrors) {
-            er = null;
-            is = false;
-          }
-        }
-        cb(er, is);
-      });
-    }
-    function sync(path, options) {
-      try {
-        return core.sync(path, options || {});
-      } catch (er) {
-        if (options && options.ignoreErrors || er.code === "EACCES") {
-          return false;
-        } else {
-          throw er;
-        }
-      }
-    }
-  }
-});
-
-// node_modules/which/which.js
-var require_which = __commonJS({
-  "node_modules/which/which.js"(exports2, module2) {
-    var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path = require("path");
-    var COLON = isWindows ? ";" : ":";
-    var isexe = require_isexe();
-    var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
-    var getPathInfo = (cmd, opt) => {
-      const colon = opt.colon || COLON;
-      const pathEnv = cmd.match(/\//) || isWindows && cmd.match(/\\/) ? [""] : [
-        // windows always checks the cwd first
-        ...isWindows ? [process.cwd()] : [],
-        ...(opt.path || process.env.PATH || /* istanbul ignore next: very unusual */
-        "").split(colon)
-      ];
-      const pathExtExe = isWindows ? opt.pathExt || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM" : "";
-      const pathExt = isWindows ? pathExtExe.split(colon) : [""];
-      if (isWindows) {
-        if (cmd.indexOf(".") !== -1 && pathExt[0] !== "")
-          pathExt.unshift("");
-      }
-      return {
-        pathEnv,
-        pathExt,
-        pathExtExe
-      };
-    };
-    var which = (cmd, opt, cb) => {
-      if (typeof opt === "function") {
-        cb = opt;
-        opt = {};
-      }
-      if (!opt)
-        opt = {};
-      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
-      const found = [];
-      const step = (i) => new Promise((resolve3, reject) => {
-        if (i === pathEnv.length)
-          return opt.all && found.length ? resolve3(found) : reject(getNotFoundError(cmd));
-        const ppRaw = pathEnv[i];
-        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path.join(pathPart, cmd);
-        const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        resolve3(subStep(p, i, 0));
-      });
-      const subStep = (p, i, ii) => new Promise((resolve3, reject) => {
-        if (ii === pathExt.length)
-          return resolve3(step(i + 1));
-        const ext = pathExt[ii];
-        isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
-          if (!er && is) {
-            if (opt.all)
-              found.push(p + ext);
-            else
-              return resolve3(p + ext);
-          }
-          return resolve3(subStep(p, i, ii + 1));
-        });
-      });
-      return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
-    };
-    var whichSync = (cmd, opt) => {
-      opt = opt || {};
-      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
-      const found = [];
-      for (let i = 0; i < pathEnv.length; i++) {
-        const ppRaw = pathEnv[i];
-        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path.join(pathPart, cmd);
-        const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        for (let j = 0; j < pathExt.length; j++) {
-          const cur = p + pathExt[j];
-          try {
-            const is = isexe.sync(cur, { pathExt: pathExtExe });
-            if (is) {
-              if (opt.all)
-                found.push(cur);
-              else
-                return cur;
-            }
-          } catch (ex) {
-          }
-        }
-      }
-      if (opt.all && found.length)
-        return found;
-      if (opt.nothrow)
-        return null;
-      throw getNotFoundError(cmd);
-    };
-    module2.exports = which;
-    which.sync = whichSync;
-  }
-});
-
-// node_modules/path-key/index.js
-var require_path_key = __commonJS({
-  "node_modules/path-key/index.js"(exports2, module2) {
-    "use strict";
-    var pathKey = (options = {}) => {
-      const environment = options.env || process.env;
-      const platform = options.platform || process.platform;
-      if (platform !== "win32") {
-        return "PATH";
-      }
-      return Object.keys(environment).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
-    };
-    module2.exports = pathKey;
-    module2.exports.default = pathKey;
-  }
-});
-
-// node_modules/cross-spawn/lib/util/resolveCommand.js
-var require_resolveCommand = __commonJS({
-  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports2, module2) {
-    "use strict";
-    var path = require("path");
-    var which = require_which();
-    var getPathKey = require_path_key();
-    function resolveCommandAttempt(parsed, withoutPathExt) {
-      const env = parsed.options.env || process.env;
-      const cwd = process.cwd();
-      const hasCustomCwd = parsed.options.cwd != null;
-      const shouldSwitchCwd = hasCustomCwd && process.chdir !== void 0 && !process.chdir.disabled;
-      if (shouldSwitchCwd) {
-        try {
-          process.chdir(parsed.options.cwd);
-        } catch (err) {
-        }
-      }
-      let resolved;
-      try {
-        resolved = which.sync(parsed.command, {
-          path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path.delimiter : void 0
-        });
-      } catch (e) {
-      } finally {
-        if (shouldSwitchCwd) {
-          process.chdir(cwd);
-        }
-      }
-      if (resolved) {
-        resolved = path.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
-      }
-      return resolved;
-    }
-    function resolveCommand(parsed) {
-      return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
-    }
-    module2.exports = resolveCommand;
-  }
-});
-
-// node_modules/cross-spawn/lib/util/escape.js
-var require_escape = __commonJS({
-  "node_modules/cross-spawn/lib/util/escape.js"(exports2, module2) {
-    "use strict";
-    var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
-    var lineBreakRegExp = /[\r\n]/;
-    function assertNoLineBreaks(arg) {
-      if (lineBreakRegExp.test(arg)) {
-        throw new TypeError("The command and its arguments cannot contain line breaks when executed through cmd.exe");
-      }
-    }
-    function escapePercent(arg) {
-      return arg.replace(/%/g, "%%cd:~,%");
-    }
-    function quoteArgument(arg, escapedQuote) {
-      let quoted = '"';
-      let backslashes = 0;
-      for (const char of arg) {
-        if (char === "\\") {
-          backslashes += 1;
-          continue;
-        }
-        if (char === '"') {
-          quoted += "\\".repeat(backslashes * 2) + escapedQuote;
-        } else {
-          quoted += "\\".repeat(backslashes) + char;
-        }
-        backslashes = 0;
-      }
-      return `${quoted}${"\\".repeat(backslashes * 2)}"`;
-    }
-    function escapeCommand(arg) {
-      assertNoLineBreaks(arg);
-      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
-      return arg;
-    }
-    function escapeArgument(arg) {
-      arg = `${arg}`;
-      assertNoLineBreaks(arg);
-      arg = quoteArgument(arg, '\\"');
-      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
-      return arg;
-    }
-    function escapeBatchCommand(arg) {
-      assertNoLineBreaks(arg);
-      return `"${escapePercent(arg)}"`;
-    }
-    function escapeBatchArgument(arg) {
-      arg = `${arg}`;
-      assertNoLineBreaks(arg);
-      return escapePercent(quoteArgument(arg, '""'));
-    }
-    module2.exports.command = escapeCommand;
-    module2.exports.argument = escapeArgument;
-    module2.exports.batchCommand = escapeBatchCommand;
-    module2.exports.batchArgument = escapeBatchArgument;
-  }
-});
-
-// node_modules/shebang-regex/index.js
-var require_shebang_regex = __commonJS({
-  "node_modules/shebang-regex/index.js"(exports2, module2) {
-    "use strict";
-    module2.exports = /^#!(.*)/;
-  }
-});
-
-// node_modules/shebang-command/index.js
-var require_shebang_command = __commonJS({
-  "node_modules/shebang-command/index.js"(exports2, module2) {
-    "use strict";
-    var shebangRegex = require_shebang_regex();
-    module2.exports = (string2 = "") => {
-      const match = string2.match(shebangRegex);
-      if (!match) {
-        return null;
-      }
-      const [path, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path.split("/").pop();
-      if (binary === "env") {
-        return argument;
-      }
-      return argument ? `${binary} ${argument}` : binary;
-    };
-  }
-});
-
-// node_modules/cross-spawn/lib/util/readShebang.js
-var require_readShebang = __commonJS({
-  "node_modules/cross-spawn/lib/util/readShebang.js"(exports2, module2) {
-    "use strict";
-    var fs = require("fs");
-    var shebangCommand = require_shebang_command();
-    function readShebang(command) {
-      const size = 150;
-      const buffer = Buffer.alloc(size);
-      let fd;
-      try {
-        fd = fs.openSync(command, "r");
-        fs.readSync(fd, buffer, 0, size, 0);
-      } catch (e) {
-      } finally {
-        if (fd !== void 0) {
-          try {
-            fs.closeSync(fd);
-          } catch (e) {
-          }
-        }
-      }
-      return shebangCommand(buffer.toString());
-    }
-    module2.exports = readShebang;
-  }
-});
-
-// node_modules/cross-spawn/lib/parse.js
-var require_parse = __commonJS({
-  "node_modules/cross-spawn/lib/parse.js"(exports2, module2) {
-    "use strict";
-    var path = require("path");
-    var resolveCommand = require_resolveCommand();
-    var escape = require_escape();
-    var readShebang = require_readShebang();
-    var isWin = process.platform === "win32";
-    var isExecutableRegExp = /\.(?:com|exe)$/i;
-    var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
-    var trailingDotsAndSpacesRegExp = /[. ]+$/;
-    function detectShebang(parsed) {
-      parsed.file = resolveCommand(parsed);
-      const shebang = parsed.file && readShebang(parsed.file);
-      if (shebang) {
-        parsed.args.unshift(parsed.file);
-        parsed.command = shebang;
-        return resolveCommand(parsed);
-      }
-      return parsed.file;
-    }
-    function isBatchFile(parsed, commandFile) {
-      if (commandFile) {
-        return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
-      }
-      const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
-      const file2 = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
-      return isBatchFileRegExp.test(file2 || command);
-    }
-    function parseNonShell(parsed) {
-      if (!isWin) {
-        return parsed;
-      }
-      const commandFile = detectShebang(parsed);
-      const needsShell = !isExecutableRegExp.test(commandFile);
-      if (parsed.options.forceShell || needsShell) {
-        parsed.command = path.normalize(parsed.command);
-        if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape.batchCommand(parsed.command);
-          parsed.args = parsed.args.map((arg) => escape.batchArgument(arg));
-        } else {
-          parsed.command = escape.command(parsed.command);
-          parsed.args = parsed.args.map((arg) => escape.argument(arg));
-        }
-        const shellCommand = [parsed.command].concat(parsed.args).join(" ");
-        parsed.args = ["/d", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
-        parsed.command = process.env.comspec || "cmd.exe";
-        parsed.options.windowsVerbatimArguments = true;
-      }
-      return parsed;
-    }
-    function parse(command, args, options) {
-      if (args && !Array.isArray(args)) {
-        options = args;
-        args = null;
-      }
-      args = args ? args.slice(0) : [];
-      options = Object.assign({}, options);
-      const parsed = {
-        command,
-        args,
-        options,
-        file: void 0,
-        original: {
-          command,
-          args
-        }
-      };
-      return options.shell ? parsed : parseNonShell(parsed);
-    }
-    module2.exports = parse;
-  }
-});
-
-// node_modules/cross-spawn/lib/enoent.js
-var require_enoent = __commonJS({
-  "node_modules/cross-spawn/lib/enoent.js"(exports2, module2) {
-    "use strict";
-    var isWin = process.platform === "win32";
-    function notFoundError(original, syscall) {
-      return Object.assign(new Error(`${syscall} ${original.command} ENOENT`), {
-        code: "ENOENT",
-        errno: "ENOENT",
-        syscall: `${syscall} ${original.command}`,
-        path: original.command,
-        spawnargs: original.args
-      });
-    }
-    function hookChildProcess(cp, parsed) {
-      if (!isWin) {
-        return;
-      }
-      const originalEmit = cp.emit;
-      cp.emit = function(name, arg1) {
-        if (name === "exit") {
-          const err = verifyENOENT(arg1, parsed);
-          if (err) {
-            return originalEmit.call(cp, "error", err);
-          }
-        }
-        return originalEmit.apply(cp, arguments);
-      };
-    }
-    function verifyENOENT(status, parsed) {
-      if (isWin && status === 1 && !parsed.file) {
-        return notFoundError(parsed.original, "spawn");
-      }
-      return null;
-    }
-    function verifyENOENTSync(status, parsed) {
-      if (isWin && status === 1 && !parsed.file) {
-        return notFoundError(parsed.original, "spawnSync");
-      }
-      return null;
-    }
-    module2.exports = {
-      hookChildProcess,
-      verifyENOENT,
-      verifyENOENTSync,
-      notFoundError
-    };
-  }
-});
-
-// node_modules/cross-spawn/index.js
-var require_cross_spawn = __commonJS({
-  "node_modules/cross-spawn/index.js"(exports2, module2) {
-    "use strict";
-    var cp = require("child_process");
-    var parse = require_parse();
-    var enoent = require_enoent();
-    function spawn2(command, args, options) {
-      const parsed = parse(command, args, options);
-      const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
-      enoent.hookChildProcess(spawned, parsed);
-      return spawned;
-    }
-    function spawnSync(command, args, options) {
-      const parsed = parse(command, args, options);
-      const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
-      result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
-      return result;
-    }
-    module2.exports = spawn2;
-    module2.exports.spawn = spawn2;
-    module2.exports.sync = spawnSync;
-    module2.exports._parse = parse;
-    module2.exports._enoent = enoent;
-  }
-});
-
 // src/service.ts
 var service_exports = {};
 __export(service_exports, {
+  createBoardTelemetry: () => createBoardTelemetry,
   createHostedService: () => createHostedService,
   createOpenSpecService: () => createOpenSpecService,
   resolveOpenSpecLaunch: () => resolveOpenSpecLaunch,
@@ -7899,13 +7900,403 @@ module.exports = __toCommonJS(service_exports);
 
 // src/service/http.ts
 var import_node_http = require("node:http");
-var import_node_path3 = require("node:path");
+var import_node_path4 = require("node:path");
+
+// src/service/board-telemetry.ts
+var import_node_crypto = require("node:crypto");
+var import_promises2 = require("node:fs/promises");
+var import_node_path2 = require("node:path");
+
+// src/service/cli.ts
+var import_cross_spawn = __toESM(require_cross_spawn(), 1);
+var import_node_child_process = require("node:child_process");
+var import_promises = require("node:fs/promises");
+var import_node_path = require("node:path");
+
+// package.json
+var version = "1.5.0";
+
+// src/service/cli.ts
+var COMMAND_TIMEOUT_MS = 15e3;
+var STDOUT_BYTES = 1024 * 1024;
+var STDERR_BYTES = 64 * 1024;
+var TERMINATION_GRACE_MS = 500;
+var MAX_RESPONSE_BYTES = 24e4;
+var ServiceFault = class extends Error {
+  constructor(code, message, status, outcome, openspec) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.outcome = outcome;
+    this.openspec = openspec;
+    Object.defineProperty(this, "message", { value: message, enumerable: true });
+  }
+  code;
+  status;
+  outcome;
+  openspec;
+};
+var preSpawnRejections = /* @__PURE__ */ new WeakSet();
+function isUnsupportedPreSpawn(error) {
+  return preSpawnRejections.has(error);
+}
+function envKey(env, name) {
+  return Object.keys(env).reverse().find((key) => key.toUpperCase() === name) ?? name;
+}
+async function file(path) {
+  return (0, import_promises.stat)(path).then(
+    (value) => value.isFile(),
+    () => false
+  );
+}
+async function resolveWindowsCommand(command, directory, env) {
+  const pathExt = env[envKey(env, "PATHEXT")] || ".EXE;.CMD;.BAT;.COM";
+  const directories = /[/\\]/.test(command) ? [""] : [directory, ...(env[envKey(env, "PATH")] || "").split(";")];
+  for (const extensions of [pathExt.split(";"), ["", ""]]) {
+    const candidates = [...extensions];
+    if (command.includes(".") && candidates[0] !== "") candidates.unshift("");
+    for (const part of directories) {
+      const base = (0, import_node_path.resolve)(directory, (0, import_node_path.join)(part.replace(/^"(.*)"$/, "$1"), command));
+      for (const extension of candidates) {
+        const candidate = base + extension;
+        const permitted = extensions[0] === "" || pathExt.split(";").some((ext) => !ext || candidate.toLowerCase().endsWith(ext.toLowerCase()));
+        if (permitted && await file(candidate)) return candidate;
+      }
+    }
+  }
+  return void 0;
+}
+function templateText(target, current) {
+  return `@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+${current ? "" : "  SET PATHEXT=%PATHEXT:;.JS;=;%\n"})
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ${current ? "set PATHEXT=%PATHEXT:;.JS;=;% & " : ""}"%_prog%"  "%dp0%\\${target}" %*
+`;
+}
+function recognise(text) {
+  const normalised = text.replaceAll("\r\n", "\n");
+  const target = /"%_prog%" {2}"%dp0%\\([^"%!\r\n^&|<>]+)" %\*(?:\n)?$/.exec(normalised)?.[1];
+  if (!target || (0, import_node_path.isAbsolute)(target) || /^[\\/]|:/.test(target)) return;
+  for (const current of [false, true]) {
+    const expected = templateText(target, current);
+    if (normalised === expected || normalised === expected.slice(0, -1))
+      return { target, template: current ? "npm-node-current" : "npm-node-legacy" };
+  }
+}
+function validatedVersion(value) {
+  if (typeof value !== "string" || value.length > 80 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(
+    value
+  ))
+    return "unknown";
+  const prerelease = value.split("+")[0].split("-").slice(1).join("-");
+  return prerelease.split(".").some((part) => /^0\d+$/.test(part)) ? "unknown" : value;
+}
+async function packageIdentity(entry) {
+  const canonical = await (0, import_promises.realpath)(entry);
+  let parent = (0, import_node_path.dirname)(canonical);
+  while (true) {
+    const metadata = (0, import_node_path.join)(parent, "package.json");
+    if (await file(metadata)) {
+      const text = await (0, import_promises.readFile)(metadata, "utf8");
+      if (text.length > 256e3) return;
+      const value = JSON.parse(text);
+      const bin = value.bin;
+      if (value.name !== "@fission-ai/openspec" || !bin || typeof bin.openspec !== "string" || await (0, import_promises.realpath)((0, import_node_path.resolve)(parent, bin.openspec)) !== canonical)
+        return;
+      const source = await (0, import_promises.readFile)(canonical, "utf8");
+      if (!/^#!\/usr\/bin\/env node\r?\n/.test(source)) return;
+      return validatedVersion(value.version);
+    }
+    const next = (0, import_node_path.dirname)(parent);
+    if (parent === next) return;
+    parent = next;
+  }
+}
+async function resolveOpenSpecLaunch(directory, command, args, env = process.env, platform = process.platform) {
+  const fallback = {
+    command,
+    args,
+    env,
+    native: false,
+    template: "not-batch",
+    interpreter: "unknown"
+  };
+  if (platform !== "win32") return fallback;
+  const lookupEnv = { ...env };
+  lookupEnv[envKey(lookupEnv, "PATH")] = env[envKey(env, "PATH")] || process.env.PATH || "";
+  lookupEnv[envKey(lookupEnv, "PATHEXT")] = process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM";
+  const selected = await resolveWindowsCommand(command, directory, lookupEnv);
+  if (!selected || !/\.(cmd|bat)$/i.test(selected)) return fallback;
+  fallback.template = "unrecognised";
+  try {
+    if ((await (0, import_promises.stat)(selected)).size > 16384) return fallback;
+    const source = await (0, import_promises.readFile)(selected, "utf8");
+    fallback.batch = !source.startsWith("#!");
+    const matched = recognise(source);
+    if (!matched) return fallback;
+    fallback.template = matched.template;
+    if (["PATH", "PATHEXT"].some(
+      (name) => Object.keys(env).filter((key) => key.toUpperCase() === name).length > 1
+    ))
+      return fallback;
+    const entry = (0, import_node_path.resolve)((0, import_node_path.dirname)(selected), matched.target.replaceAll("\\", "/"));
+    const packageVersion = await packageIdentity(entry);
+    if (!packageVersion) return fallback;
+    fallback.packageVersion = packageVersion;
+    const childEnv = { ...env };
+    if (matched.template === "npm-node-current") {
+      const key = envKey(childEnv, "PATHEXT");
+      childEnv[key] = `${(childEnv[key] ?? "").replace(/;\.JS;/gi, ";")} `;
+    }
+    const sibling = (0, import_node_path.join)((0, import_node_path.dirname)(selected), "node.exe");
+    const siblingExists = await (0, import_promises.stat)(sibling).then(
+      () => true,
+      () => false
+    );
+    fallback.interpreter = siblingExists ? "sibling" : "path";
+    if (!siblingExists && !childEnv[envKey(childEnv, "PATHEXT")]?.trim()) return fallback;
+    const interpreter = siblingExists ? sibling : await resolveWindowsCommand("node", directory, childEnv);
+    if (!interpreter || !/\.(exe|com)$/i.test(interpreter) || !await file(interpreter))
+      return fallback;
+    return {
+      ...fallback,
+      command: interpreter,
+      args: [entry, ...args],
+      env: childEnv,
+      native: true
+    };
+  } catch {
+    return fallback;
+  }
+}
+function unsupportedLauncher(launch) {
+  const error = serviceError(
+    "CLI_UNSUPPORTED_LAUNCHER",
+    `This Windows launcher cannot safely pass a multiline Goal. OpenSpec was not started for this attempt. Use a recognised standard npm launcher or standalone OpenSpec, or deliberately submit a single-line Goal. Report this limitation via Settings > About > OpenChamber OpenSpec extension on GitHub > Issues. Include this diagnostic summary, not your Goal or environment.
+code=CLI_UNSUPPORTED_LAUNCHER reason=unsupported-multiline extension=${validatedVersion(version)} platform=win32 architecture=${["x64", "arm64", "ia32"].includes(process.arch) ? process.arch : "unknown"} service-runtime=${validatedVersion(process.versions.node)} wrapper=${launch.template} interpreter=${launch.interpreter} openspec=${validatedVersion(launch.packageVersion)}`,
+    422
+  );
+  preSpawnRejections.add(error);
+  return error;
+}
+function serviceError(code, message, status = 400, outcome) {
+  return new ServiceFault(code, message, status, outcome);
+}
+function cliMessage(value, stderr) {
+  const status = value && typeof value === "object" ? value.status : void 0;
+  if (Array.isArray(status) && status[0] && typeof status[0] === "object") {
+    const message = status[0].message;
+    if (typeof message === "string") return message;
+  }
+  return Buffer.concat(stderr).toString("utf8").trim() || "OpenSpec could not complete this operation.";
+}
+async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, options = {}) {
+  const deadline = Date.now() + Math.min(COMMAND_TIMEOUT_MS, remainingMs);
+  const timeout = () => ({
+    ok: false,
+    error: serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)
+  });
+  if (remainingMs <= 0) return timeout();
+  let resolutionTimer;
+  let launch;
+  try {
+    launch = await Promise.race([
+      resolveOpenSpecLaunch(
+        directory,
+        options.binary ?? "openspec",
+        options.json === false ? args : [...args, "--json"],
+        // Telemetry opt-out applies to this child only; the service's own environment is unchanged.
+        options.optOutTelemetry ? { ...options.env ?? process.env, OPENSPEC_TELEMETRY: "0" } : options.env,
+        options.platform
+      ),
+      new Promise((complete) => {
+        resolutionTimer = setTimeout(() => complete(void 0), Math.max(0, deadline - Date.now()));
+      })
+    ]);
+  } catch {
+    return {
+      ok: false,
+      error: serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
+    };
+  } finally {
+    clearTimeout(resolutionTimer);
+  }
+  if (!launch || Date.now() >= deadline) return timeout();
+  if (!launch.native && launch.batch && args.some((arg) => /[\r\n]/.test(arg)))
+    return { ok: false, error: unsupportedLauncher(launch) };
+  const resolvedLaunch = launch;
+  return await new Promise((complete) => {
+    let child;
+    try {
+      if (Date.now() >= deadline) {
+        complete(timeout());
+        return;
+      }
+      child = (resolvedLaunch.native ? import_node_child_process.spawn : import_cross_spawn.default)(
+        resolvedLaunch.command,
+        resolvedLaunch.args,
+        {
+          cwd: directory,
+          env: resolvedLaunch.env,
+          stdio: ["ignore", "pipe", "pipe"],
+          windowsHide: true,
+          shell: false
+        }
+      );
+    } catch (caught) {
+      complete({
+        ok: false,
+        error: caught instanceof TypeError && caught.message === "The command and its arguments cannot contain line breaks when executed through cmd.exe" ? unsupportedLauncher(resolvedLaunch) : serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
+      });
+      return;
+    }
+    const stdout = [];
+    const stderr = [];
+    let stdoutSize = 0;
+    let stderrSize = 0;
+    let fault = null;
+    let settled = false;
+    let grace;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      complete(result);
+    };
+    const terminate = (error) => {
+      if (fault) return;
+      fault = error;
+      child.kill("SIGTERM");
+      grace = setTimeout(() => {
+        child.kill("SIGKILL");
+        grace = setTimeout(
+          () => finish({ ok: false, error }),
+          options.graceMs ?? TERMINATION_GRACE_MS
+        );
+      }, options.graceMs ?? TERMINATION_GRACE_MS);
+    };
+    const timer = setTimeout(
+      () => terminate(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)),
+      Math.max(0, deadline - Date.now())
+    );
+    child.stdout.on("data", (value) => {
+      stdoutSize += value.length;
+      if (stdoutSize > (options.stdoutBytes ?? STDOUT_BYTES))
+        terminate(serviceError("CLI_OUTPUT_TOO_LARGE", "OpenSpec output is too large.", 413));
+      else if (options.json !== false) stdout.push(value);
+    });
+    child.stderr.on("data", (value) => {
+      stderrSize += value.length;
+      if (stderrSize > (options.stderrBytes ?? STDERR_BYTES))
+        terminate(serviceError("CLI_OUTPUT_TOO_LARGE", "OpenSpec output is too large.", 413));
+      else stderr.push(value);
+    });
+    child.on("error", () => {
+      finish({
+        ok: false,
+        error: serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
+      });
+    });
+    child.on("close", (code) => {
+      if (fault) {
+        finish({ ok: false, error: fault });
+        return;
+      }
+      let value = null;
+      if (code === 0 && options.json === false) {
+        finish({ ok: true, value: {} });
+        return;
+      }
+      try {
+        value = JSON.parse(Buffer.concat(stdout).toString("utf8"));
+      } catch {
+      }
+      if (code === 0 && value && typeof value === "object" && !Array.isArray(value)) {
+        finish({ ok: true, value });
+      } else if (code === 0) {
+        finish({
+          ok: false,
+          error: serviceError("BAD_CLI_OUTPUT", "OpenSpec returned invalid JSON data.", 502)
+        });
+      } else {
+        finish({
+          ok: false,
+          ...value && typeof value === "object" && !Array.isArray(value) ? { value } : {},
+          error: serviceError(
+            code === null ? "CLI_TIMEOUT" : "OPENSPEC_ERROR",
+            cliMessage(value, stderr),
+            code === null ? 504 : 422
+          )
+        });
+      }
+    });
+  });
+}
+
+// src/service/board-telemetry.ts
+var SETTINGS_FILE = "settings.json";
+var KEY = "boardTelemetryOptOut";
+function createBoardTelemetry(dataDir) {
+  const file2 = dataDir ? (0, import_node_path2.join)(dataDir, SETTINGS_FILE) : void 0;
+  let current;
+  let writes = Promise.resolve();
+  const stored = async () => {
+    if (!file2) return {};
+    try {
+      const value = JSON.parse(await (0, import_promises2.readFile)(file2, "utf8"));
+      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  };
+  const optOut = () => writes.then(() => current ??= stored().then((settings) => settings[KEY] !== false));
+  const setOptOut = (value) => {
+    const write = writes.then(async () => {
+      if (file2) {
+        const temporary = `${file2}.${(0, import_node_crypto.randomUUID)()}.tmp`;
+        try {
+          await (0, import_promises2.writeFile)(temporary, JSON.stringify({ ...await stored(), [KEY]: value }), {
+            mode: 384
+          });
+          await (0, import_promises2.rename)(temporary, file2);
+        } catch {
+          await (0, import_promises2.rm)(temporary, { force: true }).catch(() => {
+          });
+          throw serviceError(
+            "SETTINGS_WRITE_FAILED",
+            "The board telemetry setting could not be saved.",
+            500
+          );
+        }
+      }
+      current = Promise.resolve(value);
+      return value;
+    });
+    writes = write.catch(() => {
+    });
+    return write;
+  };
+  return { optOut, setOptOut };
+}
 
 // src/service/openspec.ts
-var import_promises2 = require("node:fs/promises");
-var import_node_crypto = require("node:crypto");
+var import_promises3 = require("node:fs/promises");
+var import_node_crypto2 = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path2 = require("node:path");
+var import_node_path3 = require("node:path");
 var import_yaml = __toESM(require_dist(), 1);
 
 // src/model.ts
@@ -8132,347 +8523,9 @@ function decodeTasks(value) {
   return tasks;
 }
 
-// src/service/cli.ts
-var import_cross_spawn = __toESM(require_cross_spawn(), 1);
-var import_node_child_process = require("node:child_process");
-var import_promises = require("node:fs/promises");
-var import_node_path = require("node:path");
-
-// package.json
-var version = "1.5.0";
-
-// src/service/cli.ts
-var COMMAND_TIMEOUT_MS = 15e3;
-var STDOUT_BYTES = 1024 * 1024;
-var STDERR_BYTES = 64 * 1024;
-var TERMINATION_GRACE_MS = 500;
-var MAX_RESPONSE_BYTES = 24e4;
-var ServiceFault = class extends Error {
-  constructor(code, message, status, outcome, openspec) {
-    super(message);
-    this.code = code;
-    this.status = status;
-    this.outcome = outcome;
-    this.openspec = openspec;
-    Object.defineProperty(this, "message", { value: message, enumerable: true });
-  }
-  code;
-  status;
-  outcome;
-  openspec;
-};
-var preSpawnRejections = /* @__PURE__ */ new WeakSet();
-function isUnsupportedPreSpawn(error) {
-  return preSpawnRejections.has(error);
-}
-function envKey(env, name) {
-  return Object.keys(env).reverse().find((key) => key.toUpperCase() === name) ?? name;
-}
-async function file(path) {
-  return (0, import_promises.stat)(path).then(
-    (value) => value.isFile(),
-    () => false
-  );
-}
-async function resolveWindowsCommand(command, directory, env) {
-  const pathExt = env[envKey(env, "PATHEXT")] || ".EXE;.CMD;.BAT;.COM";
-  const directories = /[/\\]/.test(command) ? [""] : [directory, ...(env[envKey(env, "PATH")] || "").split(";")];
-  for (const extensions of [pathExt.split(";"), ["", ""]]) {
-    const candidates = [...extensions];
-    if (command.includes(".") && candidates[0] !== "") candidates.unshift("");
-    for (const part of directories) {
-      const base = (0, import_node_path.resolve)(directory, (0, import_node_path.join)(part.replace(/^"(.*)"$/, "$1"), command));
-      for (const extension of candidates) {
-        const candidate = base + extension;
-        const permitted = extensions[0] === "" || pathExt.split(";").some((ext) => !ext || candidate.toLowerCase().endsWith(ext.toLowerCase()));
-        if (permitted && await file(candidate)) return candidate;
-      }
-    }
-  }
-  return void 0;
-}
-function templateText(target, current) {
-  return `@ECHO off
-GOTO start
-:find_dp0
-SET dp0=%~dp0
-EXIT /b
-:start
-SETLOCAL
-CALL :find_dp0
-
-IF EXIST "%dp0%\\node.exe" (
-  SET "_prog=%dp0%\\node.exe"
-) ELSE (
-  SET "_prog=node"
-${current ? "" : "  SET PATHEXT=%PATHEXT:;.JS;=;%\n"})
-
-endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ${current ? "set PATHEXT=%PATHEXT:;.JS;=;% & " : ""}"%_prog%"  "%dp0%\\${target}" %*
-`;
-}
-function recognise(text) {
-  const normalised = text.replaceAll("\r\n", "\n");
-  const target = /"%_prog%" {2}"%dp0%\\([^"%!\r\n^&|<>]+)" %\*(?:\n)?$/.exec(normalised)?.[1];
-  if (!target || (0, import_node_path.isAbsolute)(target) || /^[\\/]|:/.test(target)) return;
-  for (const current of [false, true]) {
-    const expected = templateText(target, current);
-    if (normalised === expected || normalised === expected.slice(0, -1))
-      return { target, template: current ? "npm-node-current" : "npm-node-legacy" };
-  }
-}
-function validatedVersion(value) {
-  if (typeof value !== "string" || value.length > 80 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(
-    value
-  ))
-    return "unknown";
-  const prerelease = value.split("+")[0].split("-").slice(1).join("-");
-  return prerelease.split(".").some((part) => /^0\d+$/.test(part)) ? "unknown" : value;
-}
-async function packageIdentity(entry) {
-  const canonical = await (0, import_promises.realpath)(entry);
-  let parent = (0, import_node_path.dirname)(canonical);
-  while (true) {
-    const metadata = (0, import_node_path.join)(parent, "package.json");
-    if (await file(metadata)) {
-      const text = await (0, import_promises.readFile)(metadata, "utf8");
-      if (text.length > 256e3) return;
-      const value = JSON.parse(text);
-      const bin = value.bin;
-      if (value.name !== "@fission-ai/openspec" || !bin || typeof bin.openspec !== "string" || await (0, import_promises.realpath)((0, import_node_path.resolve)(parent, bin.openspec)) !== canonical)
-        return;
-      const source = await (0, import_promises.readFile)(canonical, "utf8");
-      if (!/^#!\/usr\/bin\/env node\r?\n/.test(source)) return;
-      return validatedVersion(value.version);
-    }
-    const next = (0, import_node_path.dirname)(parent);
-    if (parent === next) return;
-    parent = next;
-  }
-}
-async function resolveOpenSpecLaunch(directory, command, args, env = process.env, platform = process.platform) {
-  const fallback = {
-    command,
-    args,
-    env,
-    native: false,
-    template: "not-batch",
-    interpreter: "unknown"
-  };
-  if (platform !== "win32") return fallback;
-  const lookupEnv = { ...env };
-  lookupEnv[envKey(lookupEnv, "PATH")] = env[envKey(env, "PATH")] || process.env.PATH || "";
-  lookupEnv[envKey(lookupEnv, "PATHEXT")] = process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM";
-  const selected = await resolveWindowsCommand(command, directory, lookupEnv);
-  if (!selected || !/\.(cmd|bat)$/i.test(selected)) return fallback;
-  fallback.template = "unrecognised";
-  try {
-    if ((await (0, import_promises.stat)(selected)).size > 16384) return fallback;
-    const source = await (0, import_promises.readFile)(selected, "utf8");
-    fallback.batch = !source.startsWith("#!");
-    const matched = recognise(source);
-    if (!matched) return fallback;
-    fallback.template = matched.template;
-    if (["PATH", "PATHEXT"].some(
-      (name) => Object.keys(env).filter((key) => key.toUpperCase() === name).length > 1
-    ))
-      return fallback;
-    const entry = (0, import_node_path.resolve)((0, import_node_path.dirname)(selected), matched.target.replaceAll("\\", "/"));
-    const packageVersion = await packageIdentity(entry);
-    if (!packageVersion) return fallback;
-    fallback.packageVersion = packageVersion;
-    const childEnv = { ...env };
-    if (matched.template === "npm-node-current") {
-      const key = envKey(childEnv, "PATHEXT");
-      childEnv[key] = `${(childEnv[key] ?? "").replace(/;\.JS;/gi, ";")} `;
-    }
-    const sibling = (0, import_node_path.join)((0, import_node_path.dirname)(selected), "node.exe");
-    const siblingExists = await (0, import_promises.stat)(sibling).then(
-      () => true,
-      () => false
-    );
-    fallback.interpreter = siblingExists ? "sibling" : "path";
-    if (!siblingExists && !childEnv[envKey(childEnv, "PATHEXT")]?.trim()) return fallback;
-    const interpreter = siblingExists ? sibling : await resolveWindowsCommand("node", directory, childEnv);
-    if (!interpreter || !/\.(exe|com)$/i.test(interpreter) || !await file(interpreter))
-      return fallback;
-    return {
-      ...fallback,
-      command: interpreter,
-      args: [entry, ...args],
-      env: childEnv,
-      native: true
-    };
-  } catch {
-    return fallback;
-  }
-}
-function unsupportedLauncher(launch) {
-  const error = serviceError(
-    "CLI_UNSUPPORTED_LAUNCHER",
-    `This Windows launcher cannot safely pass a multiline Goal. OpenSpec was not started for this attempt. Use a recognised standard npm launcher or standalone OpenSpec, or deliberately submit a single-line Goal. Report this limitation via Settings > About > OpenChamber OpenSpec extension on GitHub > Issues. Include this diagnostic summary, not your Goal or environment.
-code=CLI_UNSUPPORTED_LAUNCHER reason=unsupported-multiline extension=${validatedVersion(version)} platform=win32 architecture=${["x64", "arm64", "ia32"].includes(process.arch) ? process.arch : "unknown"} service-runtime=${validatedVersion(process.versions.node)} wrapper=${launch.template} interpreter=${launch.interpreter} openspec=${validatedVersion(launch.packageVersion)}`,
-    422
-  );
-  preSpawnRejections.add(error);
-  return error;
-}
-function serviceError(code, message, status = 400, outcome) {
-  return new ServiceFault(code, message, status, outcome);
-}
-function cliMessage(value, stderr) {
-  const status = value && typeof value === "object" ? value.status : void 0;
-  if (Array.isArray(status) && status[0] && typeof status[0] === "object") {
-    const message = status[0].message;
-    if (typeof message === "string") return message;
-  }
-  return Buffer.concat(stderr).toString("utf8").trim() || "OpenSpec could not complete this operation.";
-}
-async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, options = {}) {
-  const deadline = Date.now() + Math.min(COMMAND_TIMEOUT_MS, remainingMs);
-  const timeout = () => ({
-    ok: false,
-    error: serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)
-  });
-  if (remainingMs <= 0) return timeout();
-  let resolutionTimer;
-  let launch;
-  try {
-    launch = await Promise.race([
-      resolveOpenSpecLaunch(
-        directory,
-        options.binary ?? "openspec",
-        options.json === false ? args : [...args, "--json"],
-        options.env,
-        options.platform
-      ),
-      new Promise((complete) => {
-        resolutionTimer = setTimeout(() => complete(void 0), Math.max(0, deadline - Date.now()));
-      })
-    ]);
-  } catch {
-    return {
-      ok: false,
-      error: serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
-    };
-  } finally {
-    clearTimeout(resolutionTimer);
-  }
-  if (!launch || Date.now() >= deadline) return timeout();
-  if (!launch.native && launch.batch && args.some((arg) => /[\r\n]/.test(arg)))
-    return { ok: false, error: unsupportedLauncher(launch) };
-  const resolvedLaunch = launch;
-  return await new Promise((complete) => {
-    let child;
-    try {
-      if (Date.now() >= deadline) {
-        complete(timeout());
-        return;
-      }
-      child = (resolvedLaunch.native ? import_node_child_process.spawn : import_cross_spawn.default)(
-        resolvedLaunch.command,
-        resolvedLaunch.args,
-        {
-          cwd: directory,
-          env: resolvedLaunch.env,
-          stdio: ["ignore", "pipe", "pipe"],
-          windowsHide: true,
-          shell: false
-        }
-      );
-    } catch (caught) {
-      complete({
-        ok: false,
-        error: caught instanceof TypeError && caught.message === "The command and its arguments cannot contain line breaks when executed through cmd.exe" ? unsupportedLauncher(resolvedLaunch) : serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
-      });
-      return;
-    }
-    const stdout = [];
-    const stderr = [];
-    let stdoutSize = 0;
-    let stderrSize = 0;
-    let fault = null;
-    let settled = false;
-    let grace;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      clearTimeout(grace);
-      complete(result);
-    };
-    const terminate = (error) => {
-      if (fault) return;
-      fault = error;
-      child.kill("SIGTERM");
-      grace = setTimeout(() => {
-        child.kill("SIGKILL");
-        grace = setTimeout(
-          () => finish({ ok: false, error }),
-          options.graceMs ?? TERMINATION_GRACE_MS
-        );
-      }, options.graceMs ?? TERMINATION_GRACE_MS);
-    };
-    const timer = setTimeout(
-      () => terminate(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)),
-      Math.max(0, deadline - Date.now())
-    );
-    child.stdout.on("data", (value) => {
-      stdoutSize += value.length;
-      if (stdoutSize > (options.stdoutBytes ?? STDOUT_BYTES))
-        terminate(serviceError("CLI_OUTPUT_TOO_LARGE", "OpenSpec output is too large.", 413));
-      else if (options.json !== false) stdout.push(value);
-    });
-    child.stderr.on("data", (value) => {
-      stderrSize += value.length;
-      if (stderrSize > (options.stderrBytes ?? STDERR_BYTES))
-        terminate(serviceError("CLI_OUTPUT_TOO_LARGE", "OpenSpec output is too large.", 413));
-      else stderr.push(value);
-    });
-    child.on("error", () => {
-      finish({
-        ok: false,
-        error: serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
-      });
-    });
-    child.on("close", (code) => {
-      if (fault) {
-        finish({ ok: false, error: fault });
-        return;
-      }
-      let value = null;
-      if (code === 0 && options.json === false) {
-        finish({ ok: true, value: {} });
-        return;
-      }
-      try {
-        value = JSON.parse(Buffer.concat(stdout).toString("utf8"));
-      } catch {
-      }
-      if (code === 0 && value && typeof value === "object" && !Array.isArray(value)) {
-        finish({ ok: true, value });
-      } else if (code === 0) {
-        finish({
-          ok: false,
-          error: serviceError("BAD_CLI_OUTPUT", "OpenSpec returned invalid JSON data.", 502)
-        });
-      } else {
-        finish({
-          ok: false,
-          ...value && typeof value === "object" && !Array.isArray(value) ? { value } : {},
-          error: serviceError(
-            code === null ? "CLI_TIMEOUT" : "OPENSPEC_ERROR",
-            cliMessage(value, stderr),
-            code === null ? 504 : 422
-          )
-        });
-      }
-    });
-  });
-}
-
 // src/service/openspec.ts
 var failure = (error) => ({ ok: false, error });
-var inside = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path2.sep}`);
+var inside = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path3.sep}`);
 function profileFromConfig(value) {
   if (value.profile === void 0) return null;
   const { profile: name, workflows } = value;
@@ -8482,12 +8535,12 @@ function profileFromConfig(value) {
   const list = name === "core" ? coreWorkflows : workflows;
   return list || name === "custom" ? { name, workflows: [...new Set(list ?? [])] } : null;
 }
-function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, beforeMutation = () => {
+function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises3.rm, beforeMutation = () => {
 }, metadataWrites = /* @__PURE__ */ new Map()) {
   async function noRoot(directory, message = "This directory does not resolve to an OpenSpec project.") {
     let presence = "present";
     try {
-      await (0, import_promises2.lstat)((0, import_node_path2.join)(directory, "openspec"));
+      await (0, import_promises3.lstat)((0, import_node_path3.join)(directory, "openspec"));
     } catch (caught) {
       if (caught.code === "ENOENT") presence = "absent";
       else throw caught;
@@ -8495,13 +8548,13 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     return new ServiceFault("NO_OPENSPEC_ROOT", message, 404, void 0, presence);
   }
   function validDirectory(directory) {
-    if (!(0, import_node_path2.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+    if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
       throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
   }
   async function planningScope(root, expectedPlanning) {
     try {
-      const planningRoot = await (0, import_promises2.realpath)((0, import_node_path2.join)(root, "openspec"));
-      const stat2 = await (0, import_promises2.lstat)(planningRoot, { bigint: true });
+      const planningRoot = await (0, import_promises3.realpath)((0, import_node_path3.join)(root, "openspec"));
+      const stat2 = await (0, import_promises3.lstat)(planningRoot, { bigint: true });
       if (!stat2.isDirectory()) throw new Error("Planning is not a directory.");
       const planning = JSON.stringify([planningRoot, stat2.dev.toString(), stat2.ino.toString()]);
       if (planning.length > 4096) throw new Error("Planning identity exceeds bounds.");
@@ -8523,7 +8576,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     if (!result.ok) return result.value?.root === null ? noRoot(directory) : result.error;
     const root = result.value.root?.path;
     if (typeof root !== "string") return noRoot(directory);
-    const canonical = await (0, import_promises2.realpath)(root);
+    const canonical = await (0, import_promises3.realpath)(root);
     if (expectedRoot !== void 0 && canonical !== expectedRoot)
       return serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409);
     return planningScope(canonical, expectedPlanning);
@@ -8536,14 +8589,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       const root = result.value.root;
       if (!root || typeof root.path !== "string" || root.source === "implicit")
         return failure(await noRoot(directory));
-      if (current && await (0, import_promises2.realpath)(root.path) !== current.root)
+      if (current && await (0, import_promises3.realpath)(root.path) !== current.root)
         return failure(
           serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409)
         );
     }
     if (!result.ok) return result;
     const reported = result.value.root?.path;
-    if (current && reported !== void 0 && (typeof reported !== "string" || await (0, import_promises2.realpath)(reported) !== current.root))
+    if (current && reported !== void 0 && (typeof reported !== "string" || await (0, import_promises3.realpath)(reported) !== current.root))
       return failure(
         serviceError(
           "ROOT_CHANGED",
@@ -8565,26 +8618,26 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     return { ...current, changeRoot, status: result.value };
   }
   async function validatedChange(current, change, status) {
-    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
-    const target = (0, import_node_path2.join)(parent, change);
+    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
+    const target = (0, import_node_path3.join)(parent, change);
     for (const path of [parent, target]) {
       try {
-        if ((await (0, import_promises2.lstat)(path)).isSymbolicLink())
+        if ((await (0, import_promises3.lstat)(path)).isSymbolicLink())
           throw serviceError("BAD_CHANGE_ROOT", "Change path is not a real named directory.", 409);
       } catch (caught) {
         if (caught.code !== "ENOENT") throw caught;
       }
     }
-    if (status && (typeof status.changeRoot !== "string" || await (0, import_promises2.realpath)(status.changeRoot) !== target))
+    if (status && (typeof status.changeRoot !== "string" || await (0, import_promises3.realpath)(status.changeRoot) !== target))
       throw serviceError("BAD_CHANGE_ROOT", "OpenSpec returned an unsafe change path.", 502);
     for (const path of [parent, target]) {
-      const stat2 = await (0, import_promises2.lstat)(path);
-      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises2.realpath)(path) !== path)
+      const stat2 = await (0, import_promises3.lstat)(path);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises3.realpath)(path) !== path)
         throw serviceError("BAD_CHANGE_ROOT", "Change path is not a real named directory.", 409);
     }
     if (status) {
       const home = status.planningHome;
-      if (typeof status.changeRoot !== "string" || await (0, import_promises2.realpath)(status.changeRoot) !== target || home?.changesDir !== void 0 && (typeof home.changesDir !== "string" || await (0, import_promises2.realpath)(home.changesDir) !== parent))
+      if (typeof status.changeRoot !== "string" || await (0, import_promises3.realpath)(status.changeRoot) !== target || home?.changesDir !== void 0 && (typeof home.changesDir !== "string" || await (0, import_promises3.realpath)(home.changesDir) !== parent))
         throw serviceError("BAD_CHANGE_ROOT", "OpenSpec returned an unsafe change path.", 502);
     }
     return target;
@@ -8604,23 +8657,23 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       const directory = pending.pop();
       if (visited.has(directory)) continue;
       visited.add(directory);
-      for (const entry of await (0, import_promises2.readdir)(directory, { withFileTypes: true })) {
+      for (const entry of await (0, import_promises3.readdir)(directory, { withFileTypes: true })) {
         if (++entries > 1e4)
           throw serviceError(
             "INPUTS_TOO_LARGE",
             "Change input tree exceeds validation bounds.",
             413
           );
-        const path = (0, import_node_path2.join)(directory, entry.name);
+        const path = (0, import_node_path3.join)(directory, entry.name);
         if (entry.isSymbolicLink()) {
-          const canonical = await (0, import_promises2.realpath)(path);
+          const canonical = await (0, import_promises3.realpath)(path);
           if (!inside(canonical, target))
             throw serviceError(
               "BAD_DOCUMENT_PATH",
               "Task input link is outside the selected change.",
               502
             );
-          if ((await (0, import_promises2.lstat)(canonical)).isDirectory()) pending.push(canonical);
+          if ((await (0, import_promises3.lstat)(canonical)).isDirectory()) pending.push(canonical);
         } else if (entry.isDirectory()) pending.push(path);
       }
     }
@@ -8636,10 +8689,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     return error;
   }
   async function validateMetadata(current, change) {
-    const target = (0, import_node_path2.join)(current.planningRoot, "changes", change);
+    const target = (0, import_node_path3.join)(current.planningRoot, "changes", change);
     try {
       await validatedChange(current, change);
-      if (!inside(await (0, import_promises2.realpath)((0, import_node_path2.join)(target, ".openspec.yaml")), target))
+      if (!inside(await (0, import_promises3.realpath)((0, import_node_path3.join)(target, ".openspec.yaml")), target))
         throw serviceError(
           "BAD_METADATA_PATH",
           "Goal metadata is outside the selected change.",
@@ -8659,7 +8712,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
         throw new Error("Duplicate change.");
       const reported = result.value.root?.path;
       return {
-        root: typeof reported === "string" ? await (0, import_promises2.realpath)(reported) : current.root,
+        root: typeof reported === "string" ? await (0, import_promises3.realpath)(reported) : current.root,
         changes: changes2
       };
     } catch {
@@ -8667,10 +8720,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     }
   }
   async function metadataFor(state) {
-    const metadataPath = (0, import_node_path2.resolve)(state.changeRoot, ".openspec.yaml");
+    const metadataPath = (0, import_node_path3.resolve)(state.changeRoot, ".openspec.yaml");
     let canonical;
     try {
-      canonical = await (0, import_promises2.realpath)(metadataPath);
+      canonical = await (0, import_promises3.realpath)(metadataPath);
     } catch (caught) {
       if (caught.code === "ENOENT")
         return { goal: null, affectedAreas: [] };
@@ -8678,7 +8731,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     }
     if (!inside(canonical, state.changeRoot))
       throw serviceError("BAD_DOCUMENT_PATH", "Change metadata is outside the change.", 502);
-    const file2 = await (0, import_promises2.open)(canonical, "r");
+    const file2 = await (0, import_promises3.open)(canonical, "r");
     let metadata2;
     try {
       const buffer = Buffer.alloc(240001);
@@ -8772,10 +8825,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       return { ok: true, value: { root: expectedRoot, planning: current2.planning, changes: changes3 } };
     }
     const current = await planningScope(expectedRoot, expectedPlanning);
-    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
-    if ((await (0, import_promises2.lstat)(parent)).isSymbolicLink())
+    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
+    if ((await (0, import_promises3.lstat)(parent)).isSymbolicLink())
       throw serviceError("BAD_CHANGE_ROOT", "Changes parent is not a real directory.", 409);
-    const entries = await (0, import_promises2.readdir)(parent, { withFileTypes: true });
+    const entries = await (0, import_promises3.readdir)(parent, { withFileTypes: true });
     if (entries.length > 1e4)
       throw serviceError("INPUTS_TOO_LARGE", "Planning tree exceeds validation bounds.", 413);
     for (const entry of entries)
@@ -8834,9 +8887,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       const outputs = entry.existingOutputPaths;
       if (!Array.isArray(outputs)) throw new Error("Invalid artefact outputs.");
       for (const path of outputs) {
-        if (typeof path !== "string" || !(0, import_node_path2.isAbsolute)(path)) throw new Error("Invalid output path.");
-        const selector = (0, import_node_path2.relative)(state.changeRoot, await (0, import_promises2.realpath)(path));
-        if (!selector || selector === ".." || selector.startsWith(`..${import_node_path2.sep}`) || (0, import_node_path2.isAbsolute)(selector))
+        if (typeof path !== "string" || !(0, import_node_path3.isAbsolute)(path)) throw new Error("Invalid output path.");
+        const selector = (0, import_node_path3.relative)(state.changeRoot, await (0, import_promises3.realpath)(path));
+        if (!selector || selector === ".." || selector.startsWith(`..${import_node_path3.sep}`) || (0, import_node_path3.isAbsolute)(selector))
           throw serviceError(
             "BAD_DOCUMENT_PATH",
             "Document path is outside the selected change.",
@@ -8850,12 +8903,12 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     );
   }
   async function readDocument(state, selected) {
-    const path = await (0, import_promises2.realpath)((0, import_node_path2.resolve)(state.changeRoot, selected.selector));
+    const path = await (0, import_promises3.realpath)((0, import_node_path3.resolve)(state.changeRoot, selected.selector));
     if (!inside(path, state.changeRoot))
       return failure(
         serviceError("BAD_DOCUMENT_PATH", "Document path is outside the selected change.", 502)
       );
-    const file2 = await (0, import_promises2.open)(path, "r");
+    const file2 = await (0, import_promises3.open)(path, "r");
     try {
       const buffer = Buffer.alloc(240001);
       let length = 0;
@@ -8933,14 +8986,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       );
     const current = await context(directory, expectedRoot, expectedPlanning);
     if ("code" in current) return failure(current);
-    const pinned = await context((0, import_node_path2.dirname)(current.planningRoot));
+    const pinned = await context((0, import_node_path3.dirname)(current.planningRoot));
     if ("code" in pinned) return failure(pinned);
     if (pinned.planning !== current.planning)
       return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
     const confirmed = await context(directory, current.root, current.planning);
     if ("code" in confirmed) return failure(confirmed);
-    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
-    const parentStat = await (0, import_promises2.lstat)(parent);
+    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
+    const parentStat = await (0, import_promises3.lstat)(parent);
     if (parentStat.isSymbolicLink() || !parentStat.isDirectory())
       return failure(
         serviceError("BAD_CHANGE_ROOT", "Changes parent is not a real directory.", 409)
@@ -8993,25 +9046,25 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404));
     const status = await checked(directory, ["status", "--change", change], current);
     if (!status.ok) return status;
-    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
-    const target = (0, import_node_path2.join)(parent, change);
+    const parent = (0, import_node_path3.join)(current.planningRoot, "changes");
+    const target = (0, import_node_path3.join)(parent, change);
     try {
       await validatedChange(current, change, status.value);
       const identities = await Promise.all(
         [current.planningRoot, parent, target].map(async (path) => {
-          const stat2 = await (0, import_promises2.lstat)(path, { bigint: true });
+          const stat2 = await (0, import_promises3.lstat)(path, { bigint: true });
           return { path, dev: stat2.dev, ino: stat2.ino };
         })
       );
       const confirmed = await context(directory, expectedRoot, current.planning);
       if ("code" in confirmed) return failure(confirmed);
       for (const { path, dev, ino } of identities) {
-        const stat2 = await (0, import_promises2.lstat)(path, { bigint: true });
+        const stat2 = await (0, import_promises3.lstat)(path, { bigint: true });
         if (stat2.isSymbolicLink() || !stat2.isDirectory())
           return failure(
             serviceError("BAD_CHANGE_ROOT", "Change path is not a real directory.", 409)
           );
-        if (stat2.dev !== dev || stat2.ino !== ino || await (0, import_promises2.realpath)(path) !== path)
+        if (stat2.dev !== dev || stat2.ino !== ino || await (0, import_promises3.realpath)(path) !== path)
           return failure(
             serviceError(
               "ROOT_CHANGED",
@@ -9020,7 +9073,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
             )
           );
       }
-      if (await (0, import_promises2.realpath)(current.root) !== current.root || await (0, import_promises2.realpath)(parent) !== parent || await (0, import_promises2.realpath)(target) !== target || !(await (0, import_promises2.lstat)(target)).isDirectory())
+      if (await (0, import_promises3.realpath)(current.root) !== current.root || await (0, import_promises3.realpath)(parent) !== parent || await (0, import_promises3.realpath)(target) !== target || !(await (0, import_promises3.lstat)(target)).isDirectory())
         return failure(serviceError("ROOT_CHANGED", "OpenSpec root changed during deletion.", 409));
       beforeRemove();
       await remove(target, { recursive: true });
@@ -9040,10 +9093,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
   }
   async function namedDirectory(parent, name) {
     if (!isChangeName(name)) throw serviceError("BAD_CHANGE", "Invalid named path.");
-    const target = (0, import_node_path2.join)(parent, name);
+    const target = (0, import_node_path3.join)(parent, name);
     for (const path of [parent, target]) {
-      const stat2 = await (0, import_promises2.lstat)(path);
-      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises2.realpath)(path) !== path)
+      const stat2 = await (0, import_promises3.lstat)(path);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises3.realpath)(path) !== path)
         throw serviceError("BAD_DOCUMENT_PATH", "Path is not a real contained directory.", 409);
     }
     return target;
@@ -9065,9 +9118,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     const entries = await archivedListing(directory, current);
     if (!entries.some((entry) => entry.id === change))
       throw serviceError("CHANGE_UNAVAILABLE", "Archived change is no longer listed.", 404);
-    await namedDirectory((0, import_node_path2.join)(current.planningRoot, "changes"), "archive");
+    await namedDirectory((0, import_node_path3.join)(current.planningRoot, "changes"), "archive");
     const changeRoot = await namedDirectory(
-      (0, import_node_path2.join)(current.planningRoot, "changes", "archive"),
+      (0, import_node_path3.join)(current.planningRoot, "changes", "archive"),
       change
     );
     return { ...current, changeRoot };
@@ -9077,9 +9130,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     const entries = await archivedListing(directory, current);
     const changes2 = [];
     for (const entry of entries) {
-      await namedDirectory((0, import_node_path2.join)(current.planningRoot, "changes"), "archive");
+      await namedDirectory((0, import_node_path3.join)(current.planningRoot, "changes"), "archive");
       const changeRoot = await namedDirectory(
-        (0, import_node_path2.join)(current.planningRoot, "changes", "archive"),
+        (0, import_node_path3.join)(current.planningRoot, "changes", "archive"),
         entry.id
       );
       try {
@@ -9096,17 +9149,17 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     const documents = [];
     let entries = 0;
     async function walk(directory, depth) {
-      for (const entry of await (0, import_promises2.readdir)(directory, { withFileTypes: true })) {
+      for (const entry of await (0, import_promises3.readdir)(directory, { withFileTypes: true })) {
         if (++entries > 1e4)
           throw serviceError("INPUTS_TOO_LARGE", "Archived tree exceeds bounds.", 413);
-        const path = (0, import_node_path2.join)(directory, entry.name);
+        const path = (0, import_node_path3.join)(directory, entry.name);
         if (entry.isDirectory()) {
           if (directory === changeRoot && entry.name !== "specs") continue;
           if (depth >= 4)
             throw serviceError("INPUTS_TOO_LARGE", "Archived document depth exceeds bounds.", 413);
           await walk(path, depth + 1);
         } else if (entry.name.endsWith(".md") || entry.isSymbolicLink()) {
-          const canonical = await (0, import_promises2.realpath)(path);
+          const canonical = await (0, import_promises3.realpath)(path);
           if (!inside(canonical, changeRoot))
             throw serviceError(
               "BAD_DOCUMENT_PATH",
@@ -9114,10 +9167,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
               502
             );
           if (!entry.name.endsWith(".md")) continue;
-          if (!(await (0, import_promises2.lstat)(canonical)).isFile())
+          if (!(await (0, import_promises3.lstat)(canonical)).isFile())
             throw serviceError("BAD_DOCUMENT_PATH", "Archived document is not a file.", 502);
-          const selector = (0, import_node_path2.relative)(changeRoot, path);
-          const artifactId = selector.startsWith(`specs${import_node_path2.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
+          const selector = (0, import_node_path3.relative)(changeRoot, path);
+          const artifactId = selector.startsWith(`specs${import_node_path3.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
           documents.push({ artifactId, selector, label: selector });
           if (documents.length > 200)
             throw serviceError("INPUTS_TOO_LARGE", "Too many archived documents.", 413);
@@ -9180,7 +9233,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       value = [...new Set(value.map((item) => item.trim().toLowerCase()))];
     } else throw serviceError("BAD_METADATA", "Unknown metadata field.");
     const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
-    const path = (0, import_node_path2.join)(state.changeRoot, ".openspec.yaml");
+    const path = (0, import_node_path3.join)(state.changeRoot, ".openspec.yaml");
     const previous = metadataWrites.get(path);
     let release;
     const pending = new Promise((resolve3) => release = resolve3);
@@ -9204,7 +9257,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       });
       if (!read.ok) throw read.error;
       text = read.value.content;
-      mode = (await (0, import_promises2.lstat)(await (0, import_promises2.realpath)(path))).mode & 511;
+      mode = (await (0, import_promises3.lstat)(await (0, import_promises3.realpath)(path))).mode & 511;
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
     }
@@ -9216,14 +9269,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     const encoded = document.toString();
     if (Buffer.byteLength(encoded) > 24e4)
       throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);
-    const temporary = (0, import_node_path2.join)(state.changeRoot, `.metadata-${(0, import_node_crypto.randomUUID)()}.tmp`);
+    const temporary = (0, import_node_path3.join)(state.changeRoot, `.metadata-${(0, import_node_crypto2.randomUUID)()}.tmp`);
     let created = false;
     try {
       await scoped(directory, state.root, state.planning);
       await validatedChange(state, change);
       await validateMetadata(state, change);
       beforeMutation();
-      const file2 = await (0, import_promises2.open)(temporary, "wx", 384);
+      const file2 = await (0, import_promises3.open)(temporary, "wx", 384);
       created = true;
       try {
         await file2.writeFile(encoded, "utf8");
@@ -9234,12 +9287,12 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       await planningScope(state.root, state.planning);
       await validatedChange(state, change);
       beforeMutation();
-      await (0, import_promises2.rename)(temporary, path);
+      await (0, import_promises3.rename)(temporary, path);
       created = false;
       const result = await getMetadata(directory, change, state.root, state.planning);
       return result;
     } finally {
-      if (created) await (0, import_promises2.rm)(temporary, { force: true });
+      if (created) await (0, import_promises3.rm)(temporary, { force: true });
     }
   }
   async function skills(directory, projectRoot = directory) {
@@ -9247,10 +9300,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     validDirectory(projectRoot);
     const home = process.env.HOME || (0, import_node_os.homedir)();
     const locations = [
-      [(0, import_node_path2.join)(projectRoot, ".agents", "skills"), (0, import_node_path2.join)(projectRoot, ".opencode", "skills")],
+      [(0, import_node_path3.join)(projectRoot, ".agents", "skills"), (0, import_node_path3.join)(projectRoot, ".opencode", "skills")],
       [
-        (0, import_node_path2.join)(home, ".agents", "skills"),
-        (0, import_node_path2.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path2.join)(home, ".config"), "opencode", "skills")
+        (0, import_node_path3.join)(home, ".agents", "skills"),
+        (0, import_node_path3.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path3.join)(home, ".config"), "opencode", "skills")
       ]
     ];
     const found = [/* @__PURE__ */ new Set(), /* @__PURE__ */ new Set()];
@@ -9258,7 +9311,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       for (const root of roots)
         for (const skill of discoveredSkills) {
           try {
-            const file2 = await (0, import_promises2.lstat)(await (0, import_promises2.realpath)((0, import_node_path2.join)(root, skill, "SKILL.md")));
+            const file2 = await (0, import_promises3.lstat)(await (0, import_promises3.realpath)((0, import_node_path3.join)(root, skill, "SKILL.md")));
             if (file2.isFile()) found[index].add(skill);
           } catch (caught) {
             if (caught.code !== "ENOENT") throw caught;
@@ -9322,7 +9375,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     if (!listing.ok) return listing;
     if (!listing.value.specs.includes(id))
       throw serviceError("SPEC_UNAVAILABLE", "Spec is no longer listed.", 404);
-    const changeRoot = await namedDirectory((0, import_node_path2.join)(current.planningRoot, "specs"), id);
+    const changeRoot = await namedDirectory((0, import_node_path3.join)(current.planningRoot, "specs"), id);
     const read = await readDocument(
       { changeRoot },
       { artifactId: "specs", selector: "spec.md", label: id }
@@ -9422,11 +9475,11 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
   }
   async function setup(directory, expectedRoot, expectedPlanning) {
     validDirectory(directory);
-    const canonical = await (0, import_promises2.realpath)(directory);
+    const canonical = await (0, import_promises3.realpath)(directory);
     if (expectedRoot || expectedPlanning)
       throw serviceError("SETUP_REFUSED", "Setup requires an absent OpenSpec root.", 409);
     try {
-      await (0, import_promises2.lstat)((0, import_node_path2.join)(canonical, "openspec"));
+      await (0, import_promises3.lstat)((0, import_node_path3.join)(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
@@ -9439,7 +9492,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
         409
       );
     try {
-      await (0, import_promises2.lstat)((0, import_node_path2.join)(canonical, "openspec"));
+      await (0, import_promises3.lstat)((0, import_node_path3.join)(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
@@ -9492,16 +9545,16 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     const current = await scoped(directory, expectedRoot, expectedPlanning);
     let config = null;
     for (const candidate of ["config.yaml", "config.yml"]) {
-      const path = (0, import_node_path2.join)(current.planningRoot, candidate);
+      const path = (0, import_node_path3.join)(current.planningRoot, candidate);
       try {
-        await (0, import_promises2.lstat)(path);
+        await (0, import_promises3.lstat)(path);
       } catch (caught) {
         if (caught.code === "ENOENT") continue;
         throw caught;
       }
       try {
-        const canonical = await (0, import_promises2.realpath)(path);
-        if (!inside(canonical, current.planningRoot) || !(await (0, import_promises2.lstat)(canonical)).isFile())
+        const canonical = await (0, import_promises3.realpath)(path);
+        if (!inside(canonical, current.planningRoot) || !(await (0, import_promises3.lstat)(canonical)).isFile())
           throw serviceError(
             "BAD_CONFIG_PATH",
             "Config must be a regular file inside the planning directory.",
@@ -9617,6 +9670,7 @@ function requiredString(body, key) {
   return value;
 }
 function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
+  const boardTelemetry = createBoardTelemetry(options.dataDir);
   const mailbox = /* @__PURE__ */ new Map();
   const metadataWrites = /* @__PURE__ */ new Map();
   const now = options.now ?? Date.now;
@@ -9680,7 +9734,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         return send(response, 200, { notified: true });
       }
       const directory = requiredString(body, "directory");
-      if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+      if (!(0, import_node_path4.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
         throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const beforeMutation = () => {
         if (Date.now() >= deadline)
@@ -9688,11 +9742,15 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         mutationDispatched = true;
       };
       const checkedRunner = async (directory2, args, _remaining, runOptions) => {
+        const optOutTelemetry = await boardTelemetry.optOut();
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (args[0] === "new" && args[1] === "change" || args[0] === "init" || args[0] === "update" && !args.includes("--dry-run") || args[0] === "config" && args[1] === "set")
           beforeMutation();
-        const result2 = await runner(directory2, args, remaining, runOptions);
+        const result2 = await runner(directory2, args, remaining, {
+          ...runOptions,
+          ...optOutTelemetry ? { optOutTelemetry } : {}
+        });
         if (Date.now() >= deadline)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         return result2;
@@ -9714,6 +9772,14 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         const notification = validated(decodeSettingsNotification, body);
         await notify("settings-changed", notification, "NOTIFICATION_FAILED");
         return { ok: true, value: { notified: true } };
+      };
+      const boardTelemetrySetting = async () => {
+        if (body.enabled === void 0)
+          return { ok: true, value: { enabled: await boardTelemetry.optOut() } };
+        if (typeof body.enabled !== "boolean")
+          throw serviceError("BAD_REQUEST", "Board telemetry enabled must be boolean.");
+        beforeMutation();
+        return { ok: true, value: { enabled: await boardTelemetry.setOptOut(body.enabled) } };
       };
       const boardRequest = async () => {
         const scope = validated(decodeBoardScope, { ...body, root: root(), planning: planning() });
@@ -9764,7 +9830,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         mailbox.delete(key);
         return { ok: true, value: { request: entry.request } };
       };
-      const bridgeWork = path === "/settings/workflows" ? adapter.workflows(directory, body.workflows, expectedRoot, expectedPlanning) : path === "/project/skills-check" ? adapter.skillsCheck(directory, root(), expectedPlanning) : path === "/project/sync" ? adapter.sync(directory, root(), expectedPlanning) : path === "/board-request" || path === "/board-request/claim" || path === "/board-request/cancel" ? boardRequest() : path === "/settings/notify" ? settingsNotify() : path === "/project/config" || path === "/project/config/document" ? adapter.projectConfig(
+      const bridgeWork = path === "/settings/workflows" ? adapter.workflows(directory, body.workflows, expectedRoot, expectedPlanning) : path === "/project/skills-check" ? adapter.skillsCheck(directory, root(), expectedPlanning) : path === "/project/sync" ? adapter.sync(directory, root(), expectedPlanning) : path === "/board-request" || path === "/board-request/claim" || path === "/board-request/cancel" ? boardRequest() : path === "/settings/notify" ? settingsNotify() : path === "/settings/board-telemetry" ? boardTelemetrySetting() : path === "/project/config" || path === "/project/config/document" ? adapter.projectConfig(
         directory,
         root(),
         planning(),
@@ -10045,6 +10111,7 @@ var BROWSER_CONTROL_ACTIONS = [
 var BROWSER_PROVIDER_IDLE_MS = 10 * 6e4;
 var CONTROL_ACTIONS = new Set(BROWSER_CONTROL_ACTIONS);
 var SOURCE_CONTROL_PROVIDER_IDLE_MS = 10 * 6e4;
+var OPENCHAMBER_SERVICE_DATA_DIR = "OPENCHAMBER_SERVICE_DATA_DIR";
 var NOTIFICATIONS_PROVIDER_IDLE_MS = 10 * 6e4;
 var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
 var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
@@ -10059,6 +10126,7 @@ function createHostedService(env = process.env) {
   if (!token2) throw new Error("OpenChamber service token is required.");
   const host = createServiceHost({ env });
   return createOpenSpecService(token2, void 0, {
+    dataDir: env[OPENCHAMBER_SERVICE_DATA_DIR] || void 0,
     notify: async (topic, data) => {
       await host.emit(topic, data);
     }
@@ -10070,6 +10138,7 @@ if (token && Number.isSafeInteger(port) && port > 0)
   createHostedService().listen(port, "127.0.0.1");
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  createBoardTelemetry,
   createHostedService,
   createOpenSpecService,
   resolveOpenSpecLaunch,

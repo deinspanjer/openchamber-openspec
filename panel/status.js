@@ -2997,6 +2997,7 @@ ${GUEST_UI_LOOK_CSS}`;
         if (record2(value).root !== directory) throw invalid();
       }),
       telemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/telemetry", { directory }), telemetryValue) : mutation("/settings/telemetry", { directory, enabled: enabled2 }, telemetryValue),
+      boardTelemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/board-telemetry", { directory }), telemetryValue) : mutation("/settings/board-telemetry", { directory, enabled: enabled2 }, telemetryValue),
       settingsVersion: async (directory) => decode(await request("/settings/version", { directory }), decodeSettingsVersion),
       list: async (directory, expectedRoot, expectedPlanning) => {
         const value = await request("/changes", {
