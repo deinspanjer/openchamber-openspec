@@ -15,8 +15,9 @@ enabled tooltips, without visible counts.
 - **WHEN** the enabled section shows an active linked change
 - **THEN** it uses the main List's workflow selection, primary captions, destinations and guards
 - **AND** the primary action prepares the current-chat draft, except `Archive`, which archives
-  through the OpenSpec CLI as on the board; More contains alternate destinations, `Archive without
-  sync` after `Archive`'s own entries, applicable secondary workflows and Untrack in this chat
+  through the OpenSpec CLI as on the board; More contains alternate destinations,
+  `Archive without sync` after `Archive`'s own entries, applicable secondary workflows and Untrack
+  in this chat
 - **AND** More remains available when any of those choices are available and is omitted otherwise
 - **AND** no labels, copied board toolbar or board stage-section controls are introduced
 - **AND** rows add no individual border, card background or disclosure control
@@ -78,8 +79,8 @@ enabled tooltips, without visible counts.
 
 #### Scenario: Archive a tracked change
 
-- **WHEN** the user activates `Archive` on a tracked Complete row, or `Archive without sync` from its
-  More
+- **WHEN** the user activates `Archive` on a tracked Complete row, or `Archive without sync` from
+  its More
 - **THEN** the change is archived through the OpenSpec CLI under the change-archiving requirements,
   without composing a prompt or creating a session when the archive is confirmed
 - **AND** the section re-reads its linked changes afterwards, so the archived change leaves its rows

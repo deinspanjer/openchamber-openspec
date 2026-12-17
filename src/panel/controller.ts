@@ -748,9 +748,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             () => activity.trackingContext(sessionId)?.scope.projectId === tracking.scope.projectId,
           );
         if (!current()) return;
+        // Like other current-chat workflows, say when an open chat could not track the change.
         await notify(
           "error",
-          `Couldn't confirm the archive of ${change.id}. A prompt to fix it is in the composer.`,
+          `Couldn't confirm the archive of ${change.id}. A prompt to fix it is in the composer.${
+            sessionId && !tracking ? " Tracking is unavailable in this chat." : ""
+          }`,
         );
       } catch (caught) {
         if (!current()) return;
@@ -1585,32 +1588,37 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       loading,
       settled,
       refreshedAt: boardRefreshedAt,
-      cards: changes.map((change) => ({
-        change,
-        stale: staleIds.has(change.id),
-        unavailable: unavailableIds.has(change.id),
-        pending:
-          (archiveInFlight && change.stage === "complete") ||
-          (!!captured && worktreePending.has(worktreeKey(captured, change.id))),
-        ...trackingActions(change.id),
-        activity: activity.forChange(change.id),
-        openSession: (id) => void host.openSession(id).catch(() => {}),
-        open: () =>
-          openDetail(
-            changes.find((item) => item.id === change.id) ?? change,
-            captured,
-            originatingEpoch,
-          ),
-        action: (intent) =>
-          void preparePrompt(
-            change,
-            captured,
-            originatingEpoch,
-            intent,
-            originatingSession,
-            originatingSessionGeneration,
-          ),
-      })),
+      cards: changes.map((change) => {
+        const tracking = trackingActions(change.id);
+        return {
+          change,
+          stale: staleIds.has(change.id),
+          unavailable: unavailableIds.has(change.id),
+          ...tracking,
+          // After the spread, so a loaded chat's tracking state cannot re-enable an archiving card.
+          pending:
+            tracking.pending ||
+            (archiveInFlight && change.stage === "complete") ||
+            (!!captured && worktreePending.has(worktreeKey(captured, change.id))),
+          activity: activity.forChange(change.id),
+          openSession: (id) => void host.openSession(id).catch(() => {}),
+          open: () =>
+            openDetail(
+              changes.find((item) => item.id === change.id) ?? change,
+              captured,
+              originatingEpoch,
+            ),
+          action: (intent) =>
+            void preparePrompt(
+              change,
+              captured,
+              originatingEpoch,
+              intent,
+              originatingSession,
+              originatingSessionGeneration,
+            ),
+        };
+      }),
       collapsed: collapse.state,
       archived: archived.map((change) => ({
         change: {

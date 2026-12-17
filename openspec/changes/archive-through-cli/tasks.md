@@ -11,16 +11,16 @@ the required bundle before each focused run, for example `npm run build:service`
       `src/service/http.ts` with a shutdown reserve before dispatch, and `ArchiveResult`,
       `archiveCommand` and `decodeArchiveResult` in `src/contracts.ts`.
 - [x] 1.2 Real CLI tests: a complete change archives with its ADDED requirement synced; `skipSpecs`
-      archives and leaves the main specs absent; unfinished, taskless and unlisted changes are
-      refused without running `archive`; a reworded existing requirement returns `failed` with the
-      CLI's `archive_spec_update_failed` output and keeps the change active.
-- [x] 1.3 Fake runner test: a CLI timeout and undecodable success output return `failed` with
-      status 200, and a request without shutdown budget is refused before dispatch.
+      archives and leaves the main specs absent; unfinished, taskless, unplanned and unlisted
+      changes are refused without running `archive`; a reworded existing requirement returns
+      `failed` with the CLI's `archive_spec_update_failed` output and keeps the change active.
+- [x] 1.3 Fake runner test: a CLI timeout and undecodable success output return `failed` with status
+      200, and a request without shutdown budget is refused before dispatch.
 
 ## 2. Panel archive
 
-- [x] 2.1 Add `client.archive`, turning unknown outcomes into `failed`. Replace the bulk prompt
-      with `archiveFallbackPrompt` in `src/panel/archive-prompt.ts`.
+- [x] 2.1 Add `client.archive`, turning unknown outcomes into `failed`. Replace the bulk prompt with
+      `archiveFallbackPrompt` in `src/panel/archive-prompt.ts`.
 - [x] 2.2 Route `archive:current` and `archive:skip-specs` to a direct archive in
       `src/panel/controller.ts`, and add `Archive without sync` to the Archive arrow menu in
       `src/panel/primary-action.ts` and `src/panel/workflow-button.ts`.
@@ -35,14 +35,14 @@ the required bundle before each focused run, for example `npm run build:service`
       `src/panel/archive-all.ts`, reload once, and start one failure session through
       `startArchiveSession`. Update the confirmation text in `src/panel/archive-dialog.ts`.
 - [x] 3.2 Panel tests: all succeeding starts no session; a run with one failure and one refusal
-      starts one session naming only the failure, with requests sent one at a time; a context
-      change stops the run without feedback; failure-session launch outcomes are reported without
-      retry. Confirm the one-at-a-time assertion fails when archives run in parallel.
+      starts one session naming only the failure, with requests sent one at a time; a context change
+      stops the run without feedback; failure-session launch outcomes are reported without retry.
+      Confirm the one-at-a-time assertion fails when archives run in parallel.
 
 ## 4. Work Status and one archive at a time
 
-- [x] 4.1 Archive tracked Complete rows in Work Status through the same route, with `Archive without
-      sync` in More, and test both with the fake host.
+- [x] 4.1 Archive tracked Complete rows in Work Status through the same route, with
+      `Archive without     sync` in More, and test both with the fake host.
 - [x] 4.2 Refuse a second `/archive` in the service while one runs, and test the refusal and the
       next archive after release.
 

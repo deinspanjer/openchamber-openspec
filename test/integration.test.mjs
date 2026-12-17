@@ -531,7 +531,14 @@ for (const shared of [false, true])
         await panelFrame.getByRole("heading", { name: "Complete 1" }).waitFor({ timeout: 30000 });
         const completedCard = panelFrame.locator(".change-card").filter({ hasText: change });
         assert.equal(await completedCard.locator(".affected-areas").isVisible(), false);
-        await completedCard.getByRole("button", { name: "More", exact: true }).click();
+        // Scroll first: a scroll while the host popover opens retires it as obsolete.
+        const completedMore = completedCard.getByRole("button", { name: "More", exact: true });
+        await completedMore.scrollIntoViewIfNeeded();
+        await completedMore.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+        await completedMore.click();
         await page
           .frameLocator('iframe[title="OpenSpec integration menu"]')
           .getByRole("menuitem", { name: "Verify in current chat", exact: true })

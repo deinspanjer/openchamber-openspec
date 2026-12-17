@@ -11,6 +11,8 @@ import releaseFeatures from "../src/release-features.json" with { type: "json" }
 const projectAuthoringDisabled =
   !releaseFeatures.projectAuthoring && "Project authoring is disabled";
 const workStatusDisabled = !releaseFeatures.workStatus && "Work Status is disabled";
+// Archive's arrow also offers Archive without sync, so it is named for more archive actions.
+const arrowName = (label) => (label === "Archive" ? "More archive actions" : `Run ${label} in`);
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browsers = { chromium, firefox, webkit };
@@ -2493,7 +2495,7 @@ test("List keeps all eight native captions in one line with local panning and ke
           await page.evaluate((font) => __fontSize(`${font}px`), font);
           await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
           const main = card.getByRole("button", { name: label, exact: true });
-          const arrow = card.getByRole("button", { name: `Run ${label} in`, exact: true });
+          const arrow = card.getByRole("button", { name: arrowName(label), exact: true });
           const strip = card.locator(".card-actions");
           assert.equal(
             await card.getByRole("button", { name: "More", exact: true }).isVisible(),
@@ -6601,6 +6603,8 @@ test("a build under another manifest panel id references only that id", async ()
         assert.deepEqual(worktree.data, link.data);
         assert.deepEqual(worktree.worktree, { kind: "new", name: "first-change" });
         await readyArchive(page, url);
+        // Only an unconfirmed archive starts a session; it uses the renamed installation's id.
+        await page.evaluate(() => __archiveMode("first-change", "failed"));
         await confirmArchive(panel);
         await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
         const archive = await page.evaluate(
@@ -7097,16 +7101,22 @@ test("card and detail Primary and More expose matching stage workflows and desti
       for (const workflow of workflows.slice(0, 1)) {
         const arrow = panel
           .locator(".detail")
-          .getByRole("button", { name: `Run ${workflow} in`, exact: true });
+          .getByRole("button", { name: arrowName(workflow), exact: true });
         assert.equal(
           await arrow.getAttribute("title"),
-          `Add ${workflow} to the current chat. Use the arrow to run it in a new chat${workflow === "Apply" ? " or worktree" : ""}.`,
+          direct
+            ? "Archive with the OpenSpec CLI, syncing specs first. Use the arrow to archive without syncing, or to ask an agent in a new chat."
+            : `Add ${workflow} to the current chat. Use the arrow to run it in a new chat${workflow === "Apply" ? " or worktree" : ""}.`,
         );
         await arrow.click();
         await menu.waitFor();
         assert.deepEqual(
           await popover.getByRole("menuitem").allTextContents(),
-          workflow === "Apply" ? ["New chat", "New worktree"] : ["New chat"],
+          direct
+            ? ["Archive without sync", "New chat"]
+            : workflow === "Apply"
+              ? ["New chat", "New worktree"]
+              : ["New chat"],
         );
         await popover.getByRole("menu").press("Escape");
         await arrow.and(panel.locator(":focus")).waitFor();
@@ -8939,7 +8949,7 @@ test("detail compact controls retain footer utilities and focus across themes, r
                 .evaluateAll((nodes) =>
                   nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent),
                 ),
-              ["More", primary, `Run ${primary} in`],
+              ["More", primary, arrowName(primary)],
             );
             assert.equal(
               await footer.evaluate((node) => {
@@ -8965,7 +8975,7 @@ test("detail compact controls retain footer utilities and focus across themes, r
             await page.keyboard.press("Tab");
             assert.equal(
               await footer
-                .getByRole("button", { name: `Run ${primary} in`, exact: true })
+                .getByRole("button", { name: arrowName(primary), exact: true })
                 .evaluate((node) => node === document.activeElement),
               true,
             );
@@ -15364,6 +15374,7 @@ test("card Archive puts a fallback prompt in the composer only when the archive 
         );
         assert.equal(await countRequests(page, "attach"), 0, mode);
         assert.equal(toast.kind, "error");
+        assert.doesNotMatch(toast.message, /Tracking is unavailable/, mode);
       } else {
         assert.equal(draft, "Earlier draft", mode);
         assert.equal(await countRequests(page, "compose"), 0, mode);
@@ -15380,6 +15391,20 @@ test("card Archive puts a fallback prompt in the composer only when the archive 
       );
       await page.close();
     }
+    // Without session links, the fallback says the open chat could not track the change.
+    const page = await browser.newPage();
+    const panel = await readyArchive(page, url);
+    await page.evaluate(() => __archiveMode("first-change", "failed"));
+    await panel
+      .locator(".change-card")
+      .filter({ hasText: "first-change" })
+      .getByRole("button", { name: "Archive", exact: true })
+      .click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
+    const toast = await page.evaluate(() => __requests.find((r) => r.path === "toast").body);
+    assert.match(toast.message, /prompt to fix it is in the composer\. Tracking is unavailable/);
+    assert.equal(await countRequests(page, "session-link"), 0);
+    await page.close();
   });
 });
 
@@ -15438,9 +15463,20 @@ test("a session switch while Archive is pending discards its feedback and reload
 
 test("only one direct archive runs at a time across card archive and Archive all", async () => {
   await withPanel(async (browser, url) => {
-    for (const first of ["archive all", "card"]) {
+    // With session links, cards also carry the current chat's tracking state.
+    for (const [first, query] of [
+      ["archive all", ""],
+      ["card", ""],
+      ["archive all", "?workflow-links"],
+    ]) {
       const page = await browser.newPage();
-      const panel = await readyArchive(page, url, ["third-change"]);
+      const panel = await readyArchive(page, `${url}${query}`, ["third-change"]);
+      if (query)
+        await panel
+          .locator(".change-card")
+          .filter({ hasText: "third-change" })
+          .getByRole("button", { name: "Track in this chat", exact: true })
+          .waitFor();
       const cardArchive = panel
         .locator(".change-card")
         .filter({ hasText: "third-change" })
@@ -17608,7 +17644,7 @@ test("long change titles and completed-card actions remain reachable at sidebar 
     const card = panel.locator(".change-card").filter({ hasText: name });
     await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
     assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
-    for (const label of ["Archive", "Run Archive in"]) {
+    for (const label of ["Archive", "More archive actions"]) {
       const box = await card.getByRole("button", { name: label, exact: true }).boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= 320, `${label} fits the sidebar`);
     }

@@ -11,9 +11,9 @@ agent only the archives that are not confirmed.
 
 `Archive` on a board card or in the change detail SHALL archive the change with the OpenSpec CLI in
 its originating context, syncing its delta specs into the main specs first. It SHALL NOT compose a
-prompt, send a message or create a session when the archive succeeds. The card and detail
-workflow controls SHALL be disabled while the archive is pending, and repeated activation SHALL
-NOT start a second archive.
+prompt, send a message or create a session when the archive succeeds. The card and detail workflow
+controls SHALL be disabled while the archive is pending, and repeated activation SHALL NOT start a
+second archive.
 
 #### Scenario: Unsynced change
 
@@ -29,16 +29,21 @@ NOT start a second archive.
 
 ### Requirement: Refuse changes that are not ready to archive
 
-Immediately before archiving, the service SHALL read a fresh listing in the originating context. It
-SHALL refuse a change that is no longer listed, or whose task total is zero or whose tasks are not
-all complete, without running the archive. It SHALL also refuse before running the archive when the
-request cannot leave time for the CLI to stop after a timeout. A refusal SHALL show an error and
-SHALL NOT compose a prompt.
+Immediately before archiving, the service SHALL read a fresh listing and status in the originating
+context. It SHALL refuse a change that is no longer listed or no longer Complete, as the board
+derives the stage from task counts and required planning artefacts, without running the archive. It
+SHALL also refuse before running the archive when the request cannot leave time for the CLI to stop
+after a timeout. A refusal SHALL show an error and SHALL NOT compose a prompt.
 
 #### Scenario: Task unchecked since the board loaded
 
 - **WHEN** the board shows `add-login` as Complete but a task is now unchecked
 - **THEN** activating `Archive` reports that its tasks are incomplete and nothing is archived
+
+#### Scenario: Planning artefact removed since the board loaded
+
+- **WHEN** the board shows `add-login` as Complete but its proposal has since been deleted
+- **THEN** activating `Archive` reports that planning is incomplete and nothing is archived
 
 ### Requirement: Report a successful archive
 
@@ -54,10 +59,11 @@ SHALL list them and the change SHALL still count as archived.
 
 ### Requirement: Hand an unconfirmed archive to the agent
 
-When the CLI does not archive the change, returns output the extension cannot decode, or the
-outcome is unknown, the extension SHALL replace the open composer's text with an unsent fallback
-prompt, track the change in the current chat as current-chat workflows do, and show an error toast
-saying a prompt is ready. It SHALL reload the board once to reconcile the outcome and SHALL NOT retry the archive.
+When the CLI does not archive the change, returns output the extension cannot decode, or the outcome
+is unknown, the extension SHALL replace the open composer's text with an unsent fallback prompt,
+track the change in the current chat as current-chat workflows do, and show an error toast saying a
+prompt is ready. It SHALL reload the board once to reconcile the outcome and SHALL NOT retry the
+archive.
 
 #### Scenario: Reworded synced requirement
 
@@ -93,15 +99,15 @@ active and complete.
 #### Scenario: Prompt content
 
 - **WHEN** the CLI fails for `add-login` with `archive_spec_update_failed`
-- **THEN** the prompt contains `add-login`, the archive command, the CLI's JSON output and a
-  request to invoke `openspec-archive-change`
+- **THEN** the prompt contains `add-login`, the archive command, the CLI's JSON output and a request
+  to invoke `openspec-archive-change`
 
 ### Requirement: Archive without syncing
 
 The `Archive` arrow menu on cards and in the detail SHALL offer `Archive without sync` before its
-`New chat` entry, and Work Status's More SHALL offer it after `Archive`'s own entries. It SHALL archive the change through the same path without
-updating the main specs. When that archive is not confirmed, the extension SHALL report the CLI's
-reason in an error toast without composing a prompt.
+`New chat` entry, and Work Status's More SHALL offer it after `Archive`'s own entries. It SHALL
+archive the change through the same path without updating the main specs. When that archive is not
+confirmed, the extension SHALL report the CLI's reason in an error toast without composing a prompt.
 
 #### Scenario: Archive without sync
 
@@ -130,9 +136,9 @@ workflow controls and `Archive all` while one of its own archives runs.
 
 After `Start archiving` is confirmed, `Archive all` SHALL archive each available Complete change
 known to the board, one at a time, through the same path as `Archive`. When the run ends it SHALL
-reload the board once and show one toast with the number archived out of the number attempted,
-the changes refused with their reasons, and any failure session. A project, planning-target or
-session change during the run SHALL stop further archives and suppress feedback.
+reload the board once and show one toast with the number archived out of the number attempted, the
+changes refused with their reasons, and any failure session. A project, planning-target or session
+change during the run SHALL stop further archives and suppress feedback.
 
 #### Scenario: All succeed
 
@@ -147,10 +153,10 @@ session change during the run SHALL stop further archives and suppress feedback.
 
 ### Requirement: Open one session for archive-all failures
 
-When any archive in an `Archive all` run is not confirmed, the extension SHALL create one session
-in the current project and submit one fallback prompt listing each such change with its command
-and raw output. It SHALL create no session when every archive succeeds or is refused. The partial
-and uncertain session launch reporting SHALL apply to this session.
+When any archive in an `Archive all` run is not confirmed, the extension SHALL create one session in
+the current project and submit one fallback prompt listing each such change with its command and raw
+output. It SHALL create no session when every archive succeeds or is refused. The partial and
+uncertain session launch reporting SHALL apply to this session.
 
 #### Scenario: One fails
 

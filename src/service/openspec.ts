@@ -22,7 +22,7 @@ import {
   missingWorkflowSkills,
   type SkillsUpdate,
 } from "../contracts.js";
-import { isChangeName } from "../model.js";
+import { deriveChange, isChangeName } from "../model.js";
 import {
   CLI_SHUTDOWN_RESERVE_MS,
   runOpenSpec,
@@ -788,13 +788,38 @@ export function createOpenSpecAdapter(
     if ("code" in pinned) return failure(pinned);
     if (pinned.planning !== current.planning)
       return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
+    // Complete also needs every artefact the apply step requires, which only status reports.
+    let state;
     try {
-      await validatedChange(current, change);
+      state = await changeState(directory, change, current);
     } catch (caught) {
       if ((caught as NodeJS.ErrnoException).code === "ENOENT")
         return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer available.", 404));
       throw caught;
     }
+    if ("code" in state) return failure(state);
+    let stage;
+    try {
+      stage = deriveChange({
+        id: change,
+        goal: null,
+        affectedAreas: [],
+        artifacts: decodeArtifacts(state.status.artifacts, state.status.applyRequires),
+        applyRequires: state.status.applyRequires as string[],
+        completedTasks: entry.completedTasks,
+        totalTasks: entry.totalTasks,
+      }).stage;
+    } catch {
+      return failure(serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec change data.", 502));
+    }
+    if (stage !== "complete")
+      return failure(
+        serviceError(
+          "CHANGE_INCOMPLETE",
+          "Planning is incomplete. Refresh to see the current state.",
+          409,
+        ),
+      );
     const args = ["archive", change, "--yes", ...(skipSpecs ? ["--skip-specs"] : [])];
     // Refuses before dispatch when the request cannot also cover the CLI's shutdown.
     beforeMutation(CLI_SHUTDOWN_RESERVE_MS);

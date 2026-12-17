@@ -3808,7 +3808,22 @@ async function archiveFixture(
     join(changeDir, "specs", "auth", "spec.md"),
     `## ADDED Requirements\n\n### Requirement: ${requirement}\n\nThe system SHALL support ${requirement}.\n\n#### Scenario: Works\n\n- **WHEN** used\n- **THEN** it works\n`,
   );
+  // With every planning artefact written, as the board's Complete stage requires.
+  await writeFile(join(changeDir, "design.md"), `# Design\n\nHow ${name} works.\n`);
   await writeFile(join(changeDir, "tasks.md"), tasks);
+}
+
+/** A fake CLI status for a change whose planning artefacts are all done. */
+function completeStatus(directory, change) {
+  return {
+    ok: true,
+    value: {
+      root: { path: directory },
+      changeRoot: join(directory, "openspec", "changes", change),
+      artifacts: [{ id: "proposal", status: "done", outputPath: "proposal.md", requires: [] }],
+      applyRequires: ["proposal"],
+    },
+  };
 }
 
 /** The service's planning identity for `directory`'s openspec folder. */
@@ -3880,12 +3895,16 @@ test("archive refuses unlisted and unfinished changes without running the CLI ar
   await withProjects(async (directory) => {
     await archiveFixture(directory, "half-done", { tasks: "- [x] Done\n- [ ] Pending\n" });
     await archiveFixture(directory, "no-tasks", { tasks: "No checklist yet.\n" });
+    // Every task is checked, but a required planning artefact is missing, so it is not Complete.
+    await archiveFixture(directory, "no-proposal");
+    await rm(join(directory, "openspec", "changes", "no-proposal", "proposal.md"));
     const calls = [];
     await withService(
       async (url) => {
         for (const [change, status, code] of [
           ["half-done", 409, "CHANGE_INCOMPLETE"],
           ["no-tasks", 409, "CHANGE_INCOMPLETE"],
+          ["no-proposal", 409, "CHANGE_INCOMPLETE"],
           ["not-listed", 404, "CHANGE_UNAVAILABLE"],
         ]) {
           const response = await archiveRequest(url, directory, change);
@@ -3903,6 +3922,7 @@ test("archive refuses unlisted and unfinished changes without running the CLI ar
     assert.deepEqual((await readdir(join(directory, "openspec", "changes"))).sort(), [
       "archive",
       "half-done",
+      "no-proposal",
       "no-tasks",
     ]);
   });
@@ -3988,6 +4008,7 @@ test(
               },
             };
           }
+          if (args[0] === "status") return completeStatus(directory, args[2]);
           return {
             ok: true,
             value:
@@ -4055,6 +4076,7 @@ test("archive reports a timed-out or undecodable CLI run as failed and refuses w
             archives++;
             return archiveResult;
           }
+          if (args[0] === "status") return completeStatus(directory, args[2]);
           return {
             ok: true,
             value:
