@@ -4,7 +4,6 @@ import {
   archiveLookup,
   changeProgress,
   MAX_ARCHIVE_LOOKUP,
-  onePerFolder,
   deriveChange,
   type DerivedChange,
   type PendingArchive,
@@ -529,7 +528,6 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       // other batches and the active rows still read.
       const lookup = archiveLookup(all, active);
       const archivedRows: Row[] = [];
-      const found: PendingArchive[] = [];
       let lookupFailed = false;
       for (let start = 0; start < lookup.length; start += MAX_ARCHIVE_LOOKUP) {
         const batch = lookup.slice(start, start + MAX_ARCHIVE_LOOKUP);
@@ -548,7 +546,18 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           queued = true;
           return;
         }
-        if (unlanded) found.push(...unlanded.filter(({ id }) => batch.includes(id)));
+        if (unlanded)
+          archivedRows.push(
+            ...unlanded
+              .filter(({ id }) => batch.includes(id))
+              .map(({ id, completedTasks, totalTasks }) => ({
+                id,
+                completedTasks,
+                totalTasks,
+                archived: true as const,
+                live: true,
+              })),
+          );
         else {
           lookupFailed = true;
           archivedRows.push(
@@ -558,16 +567,6 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           );
         }
       }
-      // Batches map folders independently, so one folder can come back under two links.
-      archivedRows.push(
-        ...onePerFolder(found).map(({ id, completedTasks, totalTasks }) => ({
-          id,
-          completedTasks,
-          totalTasks,
-          archived: true as const,
-          live: true,
-        })),
-      );
       const entries = next.changes.filter(({ id }) => selected.includes(id));
       if (entries.length) {
         const [summaries, profile] = await Promise.allSettled([

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { archiveLookup, deriveChange, onePerFolder, pendingArchivesById } from "../build/model.mjs";
+import { archiveLookup, deriveChange, pendingArchivesById } from "../build/model.mjs";
 
 test("stage derivation keeps empty task sets ready and includes skipped custom dependencies", () => {
   const base = {
@@ -46,21 +46,32 @@ test("pending archives map dated folder names to ids and keep the latest archive
   );
 });
 
-test("pending archives keep an undated archive of a change whose name starts with a date", () => {
+test("pending archives attribute each folder by its name alone, whatever was requested", () => {
+  // OpenSpec archives `2026-12-17-release` as a dated folder, which maps back to it.
+  assert.deepEqual(
+    pendingArchivesById(
+      [
+        { name: "2026-12-18-2026-12-17-release", completedTasks: 1, totalTasks: 1 },
+        { name: "2026-12-17-release", completedTasks: 1, totalTasks: 2 },
+      ],
+      new Set(["2026-12-17-release"]),
+    ),
+    [
+      {
+        id: "2026-12-17-release",
+        name: "2026-12-18-2026-12-17-release",
+        completedTasks: 1,
+        totalTasks: 1,
+      },
+    ],
+  );
+  // A dated folder is never claimed by a link named like the folder.
   assert.deepEqual(
     pendingArchivesById(
       [{ name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
       new Set(["2026-12-17-release"]),
     ),
-    [{ id: "2026-12-17-release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
-  );
-  // One folder never yields two rows: OpenSpec's dated archive of `release` wins.
-  assert.deepEqual(
-    pendingArchivesById(
-      [{ name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
-      new Set(["release", "2026-12-17-release"]),
-    ),
-    [{ id: "release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 }],
+    [],
   );
 });
 
@@ -74,17 +85,4 @@ test("archive lookup checks every valid link missing from the listing, in order"
   );
   const many = Array.from({ length: 40 }, (_, index) => `change-${index}`);
   assert.deepEqual(archiveLookup(many, new Set()), many);
-});
-
-test("one folder claimed by two lookups keeps OpenSpec's dated reading", () => {
-  const exact = {
-    id: "2026-12-17-release",
-    name: "2026-12-17-release",
-    completedTasks: 1,
-    totalTasks: 1,
-  };
-  const dated = { id: "release", name: "2026-12-17-release", completedTasks: 1, totalTasks: 1 };
-  const other = { id: "other", name: "2026-12-16-other", completedTasks: 0, totalTasks: 1 };
-  assert.deepEqual(onePerFolder([exact, other, dated]), [other, dated]);
-  assert.deepEqual(onePerFolder([dated, exact]), [dated]);
 });

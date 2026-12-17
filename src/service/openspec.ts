@@ -21,7 +21,12 @@ import {
   missingWorkflowSkills,
   type SkillsUpdate,
 } from "../contracts.js";
-import { isChangeName, MAX_ARCHIVE_LOOKUP, pendingArchivesById } from "../model.js";
+import {
+  archiveFolderChange,
+  isChangeName,
+  MAX_ARCHIVE_LOOKUP,
+  pendingArchivesById,
+} from "../model.js";
 import { pendingArchiveNames } from "./git.js";
 import {
   runOpenSpec,
@@ -850,8 +855,7 @@ export function createOpenSpecAdapter(
     const changes = new Set(requested as string[]);
     validDirectory(directory);
     validDirectory(expectedRoot);
-    const archivedAs = (name: string) =>
-      changes.has(name) || (/^\d{4}-\d{2}-\d{2}-/.test(name) && changes.has(name.slice(11)));
+    const archivedAs = (name: string) => changes.has(archiveFolderChange(name).id);
     const planned = await planningScope(expectedRoot, expectedPlanning);
     const done = (entries: ListingEntry[]): CliResult => ({
       ok: true,

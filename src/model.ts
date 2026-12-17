@@ -104,20 +104,6 @@ export type TrackedRow = {
 export const MAX_ARCHIVE_LOOKUP = 32;
 
 /**
- * Keeps one pending archive per folder, in order. OpenSpec dates every archive, so when separate
- * lookups claim one folder under its stripped name and under its exact name, the stripped name wins.
- */
-export function onePerFolder(archives: PendingArchive[]): PendingArchive[] {
-  const byFolder = new Map<string, PendingArchive>();
-  for (const archive of archives) {
-    const prior = byFolder.get(archive.name);
-    if (!prior || (prior.id === prior.name && archive.id !== archive.name))
-      byFolder.set(archive.name, archive);
-  }
-  return archives.filter((archive) => byFolder.get(archive.name) === archive);
-}
-
-/**
  * Chooses which linked changes need a pending-archive lookup: every valid change name missing from
  * the active listing, in link order. Callers request them in batches of `MAX_ARCHIVE_LOOKUP`.
  */
@@ -126,6 +112,16 @@ export function archiveLookup(
   active: { has(id: string): boolean },
 ): string[] {
   return candidates.filter((id) => !active.has(id) && isChangeName(id));
+}
+
+/**
+ * The change an archive folder belongs to, from its name alone, so every lookup agrees. OpenSpec
+ * dates every archive, so a dated-looking folder always belongs to its stripped name; only an
+ * undated folder is named after its change.
+ */
+export function archiveFolderChange(name: string): { id: string; date: string } {
+  const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
+  return dated ? { id: dated[2]!, date: dated[1]! } : { id: name, date: "" };
 }
 
 /**
@@ -138,18 +134,8 @@ export function pendingArchivesById(
 ): PendingArchive[] {
   const latest = new Map<string, { date: string; entry: PendingArchive }>();
   for (const { name, completedTasks, totalTasks } of entries) {
-    const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
-    // Each folder belongs to one change. OpenSpec dates every archive, so a dated folder belongs
-    // to its stripped name when that was requested; otherwise a folder named exactly like a
-    // requested change is that change's undated archive, even when the name starts with a date.
-    const match: [id: string, date: string] | null =
-      dated && requested.has(dated[2]!)
-        ? [dated[2]!, dated[1]!]
-        : requested.has(name)
-          ? [name, ""]
-          : null;
-    if (!match || !isChangeName(match[0])) continue;
-    const [id, date] = match;
+    const { id, date } = archiveFolderChange(name);
+    if (!requested.has(id) || !isChangeName(id)) continue;
     const prior = latest.get(id);
     if (!prior || date > prior.date)
       latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
