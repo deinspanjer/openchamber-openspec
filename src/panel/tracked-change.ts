@@ -100,6 +100,32 @@ export function trackedChanges(
   );
 }
 
+/**
+ * Every change the current chat links in this exact scope, active or not, in link order. Returns
+ * null until the exact directory's coverage is ready.
+ */
+export function linkedChanges(
+  scope: BoardScope,
+  snapshot: GuestSessionsSnapshot | null,
+): string[] | null {
+  if (!scope.sessionId) return [];
+  if (!covered(scope, snapshot)) return null;
+  const session = currentTrackedSession(scope, snapshot);
+  const names: string[] = [];
+  for (const item of session?.items ?? []) {
+    const data = item.data;
+    const change =
+      data && typeof data === "object" && !Array.isArray(data) ? data.change : undefined;
+    if (
+      typeof change === "string" &&
+      !names.includes(change) &&
+      matchesTrackingItem(scope, item, change)
+    )
+      names.push(change);
+  }
+  return names;
+}
+
 export async function changeTracking(
   host: HostClient,
   client: ReturnType<typeof createClient>,

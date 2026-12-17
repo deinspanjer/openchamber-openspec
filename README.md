@@ -26,13 +26,17 @@ Requires:
    - `prompt`: prepare workflows in the current chat.
    - `sessions`: read session activity and start workflow sessions or worktrees.
    - `model`: generate goals and labels with your Small Model.
-   - `service` (`exec: openspec`): run the CLI with your full user access.
+   - `service` (`exec: openspec, git`): run the CLI and read-only Git commands with your full user
+     access.
 4. Open **OpenSpec** in the rail or under **Extension pages**.
 5. Open the board's **Settings**, choose your **Workflows** and click **Apply**. These apply to
    every project on this OpenChamber server. Core workflows stay selected; add **Verify change** if
    you want a verification step.
 6. Without an OpenSpec root, choose **Set up OpenSpec** in the same Settings dialog. For an existing
    project, use **Sync** on the Project page instead.
+
+Existing installations need one-time approval for the new `git` permission. In **Settings >
+Extensions**, open OpenSpec, choose **Review permissions**, then **Allow and enable**.
 
 ## Making a change
 
@@ -105,6 +109,11 @@ remain available.
 Work Status shows the active changes linked to the current chat. Each row has session activity, a
 clickable change name, workflow actions and an accessible progress bar when there is progress to
 measure. New change, Open board and Refresh are in the section footer.
+
+After a linked change is archived, it stays as **Archived · not landed** until its archive folder
+reaches the base branch (`origin/HEAD`, `origin/main`, `origin/master`, `main` or `master`,
+otherwise `HEAD`). Fetch to notice a merged remote branch. Without Git, or with shared planning, the
+row disappears when the change is archived.
 
 Use **Track in this chat** beside an inactive board change to link it without sending a prompt. Use
 **More > Untrack in this chat** to remove its link from the current chat. Other sessions retain

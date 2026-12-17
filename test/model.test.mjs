@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveChange } from "../build/model.mjs";
+import { archiveLookup, deriveChange, pendingArchivesById } from "../build/model.mjs";
 
 test("stage derivation keeps empty task sets ready and includes skipped custom dependencies", () => {
   const base = {
@@ -25,4 +25,31 @@ test("stage derivation keeps empty task sets ready and includes skipped custom d
     }).stage,
     "planning",
   );
+});
+
+test("pending archives map dated folder names to ids and keep the latest archive of an id", () => {
+  assert.deepEqual(
+    pendingArchivesById([
+      { name: "2026-11-02-repeat", completedTasks: 2, totalTasks: 2 },
+      { name: "repeat", completedTasks: 0, totalTasks: 1 },
+      { name: "2026-11-01-repeat", completedTasks: 1, totalTasks: 2 },
+      { name: "undated", completedTasks: 0, totalTasks: 0 },
+    ]),
+    [
+      { id: "repeat", name: "2026-11-02-repeat", completedTasks: 2, totalTasks: 2 },
+      { id: "undated", name: "undated", completedTasks: 0, totalTasks: 0 },
+    ],
+  );
+});
+
+test("archive lookup checks every valid candidate missing from the listing, in order and bounded", () => {
+  assert.deepEqual(
+    archiveLookup(
+      ["deleted-change", "live-change", "Feature/x", "archived-change"],
+      new Set(["live-change"]),
+    ),
+    ["deleted-change", "archived-change"],
+  );
+  const many = Array.from({ length: 40 }, (_, index) => `change-${index}`);
+  assert.deepEqual(archiveLookup(many, new Set()), many.slice(0, 32));
 });

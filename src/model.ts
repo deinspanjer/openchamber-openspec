@@ -85,3 +85,56 @@ export function changeProgress(
       : undefined,
   };
 }
+
+/** An archived change whose archive folder has not reached the checkout's base branch. */
+export type PendingArchive = {
+  id: string;
+  name: string;
+  completedTasks: number;
+  totalTasks: number;
+};
+
+export type TrackedRow = {
+  id: string;
+  completedTasks: number;
+  totalTasks: number;
+  archived?: true;
+};
+
+export const MAX_ARCHIVE_LOOKUP = 32;
+
+/**
+ * Chooses which tracking candidates need a pending-archive lookup: every valid change name missing
+ * from the active listing, in precedence order and bounded, so a later archived candidate behind a
+ * deleted or landed one is still found.
+ */
+export function archiveLookup(
+  candidates: string[],
+  active: { has(id: string): boolean },
+): string[] {
+  return candidates
+    .filter((id) => !active.has(id) && isChangeName(id))
+    .slice(0, MAX_ARCHIVE_LOOKUP);
+}
+
+/**
+ * Maps archive folder names (`YYYY-MM-DD-<change>` or undated `<change>`) to change ids. When one
+ * id was archived more than once, the latest dated folder wins; undated folders are oldest.
+ */
+export function pendingArchivesById(
+  entries: { name: string; completedTasks: number; totalTasks: number }[],
+): PendingArchive[] {
+  const latest = new Map<string, { date: string; entry: PendingArchive }>();
+  for (const { name, completedTasks, totalTasks } of entries) {
+    const dated = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name);
+    const id = dated ? dated[2]! : name;
+    const date = dated ? dated[1]! : "";
+    if (!isChangeName(id)) continue;
+    const prior = latest.get(id);
+    if (!prior || date > prior.date)
+      latest.set(id, { date, entry: { id, name, completedTasks, totalTasks } });
+  }
+  return [...latest.values()]
+    .map(({ entry }) => entry)
+    .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+}
