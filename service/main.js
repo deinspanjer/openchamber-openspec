@@ -7909,6 +7909,35 @@ var import_node_path2 = require("node:path");
 var import_yaml = __toESM(require_dist(), 1);
 
 // src/model.ts
+function requiredArtifactIds(change) {
+  const byId = new Map(change.artifacts.map((artifact) => [artifact.id, artifact]));
+  const required = /* @__PURE__ */ new Set();
+  const visit = (id) => {
+    if (required.has(id)) return;
+    required.add(id);
+    byId.get(id)?.requires.forEach(visit);
+  };
+  change.applyRequires.forEach(visit);
+  return required;
+}
+function deriveChange(change) {
+  const required = requiredArtifactIds(change);
+  const applicable = change.artifacts.filter((artifact) => required.has(artifact.id));
+  const completedArtifacts = applicable.filter(
+    (artifact) => artifact.status === "done" || artifact.status === "skipped"
+  ).length;
+  const pendingCondition = applicable.some(
+    (artifact) => artifact.status !== "done" && artifact.status !== "skipped"
+  );
+  const stage = pendingCondition ? "planning" : change.totalTasks === 0 || change.completedTasks === 0 ? "ready" : change.completedTasks === change.totalTasks ? "complete" : "progress";
+  return {
+    ...change,
+    stage,
+    completedArtifacts,
+    totalArtifacts: applicable.length,
+    pendingCondition
+  };
+}
 function isChangeName(value) {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
@@ -7978,6 +8007,7 @@ function string(value) {
   if (typeof value !== "string" || !value.length) throw new Error("Invalid string.");
   return value;
 }
+var archiveCommand = (change, skipSpecs) => `openspec archive "${change}" --yes${skipSpecs ? " --skip-specs" : ""} --json`;
 function count(value) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw new Error("Invalid task count.");
@@ -8146,6 +8176,7 @@ var COMMAND_TIMEOUT_MS = 15e3;
 var STDOUT_BYTES = 1024 * 1024;
 var STDERR_BYTES = 64 * 1024;
 var TERMINATION_GRACE_MS = 500;
+var CLI_SHUTDOWN_RESERVE_MS = 2 * TERMINATION_GRACE_MS + 50;
 var MAX_RESPONSE_BYTES = 24e4;
 var ServiceFault = class extends Error {
   constructor(code, message, status, outcome, openspec) {
@@ -9031,6 +9062,88 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       throw caught;
     }
   }
+  async function archiveChange(directory, change, expectedRoot, expectedPlanning, skipSpecs) {
+    if (!isChangeName(change))
+      return failure(serviceError("BAD_CHANGE", "Change name is invalid."));
+    const current = await context(directory, expectedRoot, expectedPlanning);
+    if ("code" in current) return failure(current);
+    const listing = await list(directory, current);
+    if ("code" in listing) return failure(listing);
+    const entry = listing.changes.find(({ id }) => id === change);
+    if (!entry)
+      return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404));
+    if (entry.totalTasks === 0 || entry.completedTasks !== entry.totalTasks)
+      return failure(
+        serviceError(
+          "CHANGE_INCOMPLETE",
+          "Tasks are incomplete. Refresh to see the current state.",
+          409
+        )
+      );
+    const pinned = await context((0, import_node_path2.dirname)(current.planningRoot));
+    if ("code" in pinned) return failure(pinned);
+    if (pinned.planning !== current.planning)
+      return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
+    let state;
+    try {
+      state = await changeState(directory, change, current);
+    } catch (caught) {
+      if (caught.code === "ENOENT")
+        return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer available.", 404));
+      throw caught;
+    }
+    if ("code" in state) return failure(state);
+    let stage;
+    try {
+      stage = deriveChange({
+        id: change,
+        goal: null,
+        affectedAreas: [],
+        artifacts: decodeArtifacts(state.status.artifacts, state.status.applyRequires),
+        applyRequires: state.status.applyRequires,
+        completedTasks: entry.completedTasks,
+        totalTasks: entry.totalTasks
+      }).stage;
+    } catch {
+      return failure(serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec change data.", 502));
+    }
+    if (stage !== "complete")
+      return failure(
+        serviceError(
+          "CHANGE_INCOMPLETE",
+          "Planning is incomplete. Refresh to see the current state.",
+          409
+        )
+      );
+    const args = ["archive", change, "--yes", ...skipSpecs ? ["--skip-specs"] : []];
+    beforeMutation(CLI_SHUTDOWN_RESERVE_MS);
+    let output;
+    try {
+      const result = await checked(pinned.root, args, pinned, true, true);
+      const archive = result.value?.archive;
+      if (result.ok && archive?.change === change && typeof archive.archivedAs === "string" && (archive.archivedAs === change || archive.archivedAs.endsWith(`-${change}`)) && (archive.warnings === void 0 || Array.isArray(archive.warnings) && archive.warnings.every((item) => typeof item === "string" && item.length > 0)))
+        return {
+          ok: true,
+          value: {
+            outcome: "archived",
+            archivedAs: archive.archivedAs,
+            warnings: archive.warnings ?? []
+          }
+        };
+      output = result.ok || result.value ? JSON.stringify(result.value, null, 2) : result.error.message;
+    } catch (caught) {
+      if (!(caught instanceof ServiceFault)) throw caught;
+      output = caught.message;
+    }
+    return {
+      ok: true,
+      value: {
+        outcome: "failed",
+        command: archiveCommand(change, skipSpecs),
+        output: output.slice(0, 2e4) || "OpenSpec returned no output."
+      }
+    };
+  }
   async function scoped(directory, expectedRoot, expectedPlanning) {
     validDirectory(directory);
     validDirectory(expectedRoot);
@@ -9554,6 +9667,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     documentFor,
     createChange,
     deleteChange,
+    archiveChange,
     archived,
     archivedDocuments,
     archivedDocument,
@@ -9619,6 +9733,24 @@ function requiredString(body, key) {
 function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
   const mailbox = /* @__PURE__ */ new Map();
   const metadataWrites = /* @__PURE__ */ new Map();
+  let archiveRunning = false;
+  const archiveOnce = async (run) => {
+    if (archiveRunning)
+      return {
+        ok: false,
+        error: serviceError(
+          "ARCHIVE_BUSY",
+          "Another archive is running. Try again when it finishes.",
+          409
+        )
+      };
+    archiveRunning = true;
+    try {
+      return await run();
+    } finally {
+      archiveRunning = false;
+    }
+  };
   const now = options.now ?? Date.now;
   const expire = () => {
     for (const [key, entry] of mailbox) if (entry.expiresAt <= now()) mailbox.delete(key);
@@ -9682,13 +9814,13 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
       const directory = requiredString(body, "directory");
       if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
         throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
-      const beforeMutation = () => {
-        if (Date.now() >= deadline)
+      const beforeMutation = (reserveMs = 0) => {
+        if (Date.now() >= deadline - reserveMs)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         mutationDispatched = true;
       };
       const checkedRunner = async (directory2, args, _remaining, runOptions) => {
-        const remaining = deadline - Date.now();
+        const remaining = deadline - Date.now() - (args[0] === "archive" ? CLI_SHUTDOWN_RESERVE_MS : 0);
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         if (args[0] === "new" && args[1] === "change" || args[0] === "init" || args[0] === "update" && !args.includes("--dry-run") || args[0] === "config" && args[1] === "set")
           beforeMutation();
@@ -9823,6 +9955,18 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
           mutationDispatched = true;
         },
         expectedPlanning
+      ) : path === "/archive" ? archiveOnce(
+        () => adapter.archiveChange(
+          directory,
+          requiredString(body, "change"),
+          requiredString(body, "expectedRoot"),
+          requiredString(body, "expectedPlanning"),
+          validated((value) => {
+            if (value !== void 0 && typeof value !== "boolean")
+              throw new Error();
+            return value === true;
+          }, body.skipSpecs)
+        )
       ) : Promise.resolve({
         ok: false,
         error: serviceError("NOT_FOUND", "Route not found.", 404)
