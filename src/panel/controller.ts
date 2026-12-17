@@ -116,6 +116,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let archiveRead = 0;
   let skills: Skills | null = null;
   let skillsError: string | null = null;
+  // Archive all reads only a settled, successful skills read; other users keep the last result.
+  let archiveSkills: string[] | null = null;
   let skillsRead = 0;
   let planningRoot = "";
   let projectOpen = false;
@@ -181,6 +183,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     skills = null;
     skillsRead++;
     skillsError = null;
+    archiveSkills = null;
     planningRoot = "";
     projectOpen = false;
     projectSelection++;
@@ -422,11 +425,13 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
 
   async function readSkills(captured: Scope, originatingEpoch: number) {
     const operation = ++skillsRead;
+    archiveSkills = null;
     try {
       const result = await client.skills(captured);
       if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
       skills = result;
       skillsError = null;
+      archiveSkills = result.skills;
     } catch (caught) {
       if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
       skills = null;
@@ -1126,7 +1131,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         title: "Archive completed OpenSpec changes",
         url: "https://openspec.dev/docs/quickstart",
         navigation: "preserve",
-        text: archiveAllPrompt,
+        text: archiveAllPrompt(archiveSkills),
       });
       if (!current()) return;
       if (result.sessionId && result.sent === "sent") {
